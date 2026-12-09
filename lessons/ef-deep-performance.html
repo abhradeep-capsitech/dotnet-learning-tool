@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Async & Bulk Operations — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-performance">
+  <main class="main">
+    <div class="content">
+      <h1>Async &amp; Bulk Operations</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> Scaling EF Core: async I/O and set-based updates.</div>
+
+      <h2>Asynchronous programming</h2>
+      <p>Always use the async methods for database I/O in a web app — they free the thread while the database works, improving throughput.</p>
+      <pre><code class="language-csharp">await context.Students.ToListAsync();
+await context.Students.FirstOrDefaultAsync(s =&gt; s.Id == id);
+await context.Students.AnyAsync(s =&gt; s.IsActive);
+await context.SaveChangesAsync();
+await context.Students.FindAsync(id);
+await foreach (var s in context.Students.AsAsyncEnumerable()) { /* stream */ }</code></pre>
+      <div class="callout warn">
+        <span class="c-title">One operation at a time</span>
+        A <code>DbContext</code> doesn't support multiple concurrent operations. Never fire several queries on the same context with <code>Task.WhenAll</code> — <code>await</code> them sequentially, or use a separate context per parallel operation.
+      </div>
+
+      <h2>Bulk operations the modern way (EF Core 7+)</h2>
+      <p>Classic EF needed third-party libraries for bulk work. EF Core now has built-in set-based <code>ExecuteUpdate</code>/<code>ExecuteDelete</code> that run as a <strong>single SQL statement</strong> without loading entities into memory.</p>
+      <pre><code class="language-csharp">// bulk UPDATE — one SQL UPDATE, no entities tracked
+await context.Products
+    .Where(p =&gt; p.CategoryId == 3)
+    .ExecuteUpdateAsync(s =&gt; s
+        .SetProperty(p =&gt; p.Price, p =&gt; p.Price * 1.1m)
+        .SetProperty(p =&gt; p.UpdatedUtc, _ =&gt; DateTime.UtcNow));
+
+// bulk DELETE — one SQL DELETE
+await context.Products
+    .Where(p =&gt; p.Discontinued)
+    .ExecuteDeleteAsync();</code></pre>
+
+      <h2>Bulk insert</h2>
+      <p>For inserts, <code>AddRange</code> + a single <code>SaveChanges</code> batches statements automatically:</p>
+      <pre><code class="language-csharp">var items = Enumerable.Range(1, 1000).Select(i =&gt; new Product { Name = $"P{i}" });
+context.Products.AddRange(items);
+await context.SaveChangesAsync();        // batched INSERTs</code></pre>
+      <p>For very large inserts (100k+ rows), use <code>SqlBulkCopy</code> or a dedicated library (e.g. EFCore.BulkExtensions) for maximum throughput.</p>
+
+      <h2>Other performance levers</h2>
+      <ul>
+        <li><strong><code>AsNoTracking()</code></strong> — for read-only queries.</li>
+        <li><strong>Projection (<code>Select</code>)</strong> — fetch only needed columns.</li>
+        <li><strong><code>AsSplitQuery()</code></strong> — split big multi-<code>Include</code> queries to avoid cartesian explosion.</li>
+        <li><strong>Compiled queries</strong> — <code>EF.CompileAsyncQuery</code> for hot paths.</li>
+        <li><strong>Pagination</strong> — always <code>Skip</code>/<code>Take</code> large sets; never load whole tables.</li>
+        <li><strong>Batch size</strong> — tune via <code>MaxBatchSize</code> in <code>UseSqlServer</code> options.</li>
+      </ul>
+      <pre><code class="language-csharp">var orders = await context.Orders
+    .AsNoTracking()
+    .Include(o =&gt; o.Items).ThenInclude(i =&gt; i.Product)
+    .AsSplitQuery()                 // avoids one giant JOIN
+    .ToListAsync();</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Measure first</span>
+        Log the generated SQL (next lesson) and profile before optimizing. The biggest wins are usually: no-tracking reads, projecting to DTOs, and replacing per-row loops with <code>ExecuteUpdate</code>/<code>ExecuteDelete</code>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

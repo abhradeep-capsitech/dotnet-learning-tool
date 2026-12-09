@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hosting Models & the Kestrel Server — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="hosting-kestrel">
+  <main class="main">
+    <div class="content">
+      <h1>Hosting Models &amp; the Kestrel Server</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> How your API is served, and the in-process vs out-of-process models.</div>
+
+      <h2>Kestrel — the built-in web server</h2>
+      <p><strong>Kestrel</strong> is the cross-platform, high-performance web server built into ASP.NET Core. Every ASP.NET Core app runs on Kestrel. It supports HTTP/1.1, HTTP/2, and HTTP/3, and it's fast enough to be exposed directly to the internet.</p>
+      <p>You can run Kestrel in two ways:</p>
+      <ul>
+        <li><strong>Edge server</strong> — Kestrel faces the internet directly (common for containers/Linux).</li>
+        <li><strong>Behind a reverse proxy</strong> — IIS, Nginx, or Apache sits in front for TLS termination, load balancing, or serving multiple apps.</li>
+      </ul>
+
+      <h2>Hosting models (with IIS on Windows)</h2>
+      <p>When hosting behind IIS, there are two models controlled by the ASP.NET Core Module (ANCM).</p>
+
+      <h3>In-Process hosting (default)</h3>
+      <p>The app runs <strong>inside</strong> the IIS worker process (<code>w3wp.exe</code>). Requests go straight to Kestrel in-process — no network hop — so it's the <strong>faster</strong> option and the default.</p>
+      <pre><code class="language-bash">&lt;AspNetCoreHostingModel&gt;InProcess&lt;/AspNetCoreHostingModel&gt;</code></pre>
+
+      <h3>Out-of-Process hosting</h3>
+      <p>IIS acts purely as a reverse proxy, forwarding requests over HTTP to a <strong>separate</strong> Kestrel process (<code>dotnet.exe</code>). There's an extra loopback hop, so it's slightly slower, but it isolates the app from the IIS process.</p>
+      <pre><code class="language-bash">&lt;AspNetCoreHostingModel&gt;OutOfProcess&lt;/AspNetCoreHostingModel&gt;</code></pre>
+
+      <table>
+        <thead><tr><th></th><th>In-Process</th><th>Out-of-Process</th></tr></thead>
+        <tbody>
+          <tr><td>Server</td><td>IIS HTTP Server (IISHttpServer)</td><td>Kestrel</td></tr>
+          <tr><td>Process</td><td>Runs inside <code>w3wp.exe</code></td><td>Separate <code>dotnet.exe</code></td></tr>
+          <tr><td>Performance</td><td>Faster (no proxy hop)</td><td>Slightly slower</td></tr>
+          <tr><td>Default</td><td>Yes</td><td>No</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Configuring Kestrel</h2>
+      <pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =&gt;
+{
+    options.ListenAnyIP(5000);                       // HTTP
+    options.ListenAnyIP(5001, lo =&gt; lo.UseHttps());  // HTTPS
+    options.Limits.MaxRequestBodySize = 10 * 1024 * 1024; // 10 MB
+});</code></pre>
+      <p>Or declaratively in <code>appsettings.json</code> under a <code>"Kestrel"</code> section. URLs can also be set via <code>launchSettings.json</code> (dev), the <code>--urls</code> argument, or the <code>ASPNETCORE_URLS</code> environment variable.</p>
+
+      <h2>Hosting environments</h2>
+      <p>The <code>ASPNETCORE_ENVIRONMENT</code> variable selects an environment (<code>Development</code>, <code>Staging</code>, <code>Production</code>), which drives config overrides and conditional middleware:</p>
+      <pre><code class="language-csharp">if (app.Environment.IsDevelopment())
+    app.MapOpenApi();          // dev-only tooling</code></pre>
+
+      <h2>Where to host in production</h2>
+      <ul>
+        <li><strong>Containers</strong> (Docker/Kubernetes) — Kestrel as the edge server; the most common modern choice.</li>
+        <li><strong>Linux + Nginx</strong> — Nginx reverse-proxies to Kestrel.</li>
+        <li><strong>Windows + IIS</strong> — in-process hosting via ANCM.</li>
+        <li><strong>Cloud PaaS</strong> — Azure App Service, AWS, etc. handle the proxy for you.</li>
+      </ul>
+      <div class="callout tip">
+        <span class="c-title">Native AOT for microservices</span>
+        Publishing with <strong>Native AOT</strong> produces a small, fast-starting self-contained binary — ideal for containerized microservices where cold-start and memory matter.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

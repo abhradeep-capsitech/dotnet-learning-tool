@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EF Core Intro & SQL Server Setup — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-core-intro">
+  <main class="main">
+    <div class="content">
+      <h1>EF Core Intro &amp; SQL Server Setup</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The ORM that connects your API to a database.</div>
+
+      <h2>What is Entity Framework Core?</h2>
+      <p><strong>Entity Framework Core (EF Core)</strong> is Microsoft's lightweight, cross-platform <strong>ORM (Object-Relational Mapper)</strong>. It lets you work with the database using C# classes and LINQ instead of hand-writing SQL. EF Core translates your LINQ queries into SQL, tracks changes, and saves them back.</p>
+      <ul>
+        <li><strong>Code-First</strong> — define C# classes, EF Core generates the schema via migrations (most common).</li>
+        <li><strong>Database-First</strong> — scaffold classes from an existing database.</li>
+      </ul>
+
+      <h2>Installing the packages</h2>
+      <pre><code class="language-bash">dotnet add package Microsoft.EntityFrameworkCore.SqlServer
+dotnet add package Microsoft.EntityFrameworkCore.Design
+# EF CLI tool (once per machine)
+dotnet tool install --global dotnet-ef</code></pre>
+
+      <h2>The entities</h2>
+      <pre><code class="language-csharp">public class Category
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List&lt;Product&gt; Products { get; set; } = new();
+}
+
+public class Product
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public int CategoryId { get; set; }          // foreign key
+    public Category? Category { get; set; }       // navigation property
+}</code></pre>
+
+      <h2>The DbContext</h2>
+      <p>The <code>DbContext</code> is your session with the database. Each <code>DbSet&lt;T&gt;</code> maps to a table.</p>
+      <pre><code class="language-csharp">public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions&lt;AppDbContext&gt; options) : base(options) { }
+
+    public DbSet&lt;Product&gt; Products =&gt; Set&lt;Product&gt;();
+    public DbSet&lt;Category&gt; Categories =&gt; Set&lt;Category&gt;();
+}</code></pre>
+
+      <h2>Registering it (Program.cs)</h2>
+      <pre><code class="language-csharp">builder.Services.AddDbContext&lt;AppDbContext&gt;(options =&gt;
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection")));</code></pre>
+      <pre><code class="language-json">// appsettings.json
+"ConnectionStrings": {
+  "DefaultConnection": "Server=.;Database=ShopDb;Trusted_Connection=True;TrustServerCertificate=True"
+}</code></pre>
+      <p>EF Core registers the context as <strong>Scoped</strong> — one per request, which is exactly what you want.</p>
+
+      <h2>Migrations</h2>
+      <p>Migrations turn your model changes into versioned schema updates.</p>
+      <pre><code class="language-bash"># create the initial migration
+dotnet ef migrations add InitialCreate
+
+# apply it to the database
+dotnet ef database update
+
+# after changing the model
+dotnet ef migrations add AddProductSku
+dotnet ef database update</code></pre>
+
+      <h2>Using it in a service</h2>
+      <pre><code class="language-csharp">public class ProductService(AppDbContext db)
+{
+    public async Task&lt;List&lt;Product&gt;&gt; GetAllAsync() =&gt;
+        await db.Products.AsNoTracking().ToListAsync();
+
+    public async Task&lt;Product&gt; AddAsync(Product p)
+    {
+        db.Products.Add(p);
+        await db.SaveChangesAsync();
+        return p;
+    }
+}</code></pre>
+      <div class="callout tip">
+        <span class="c-title">AsNoTracking for reads</span>
+        For read-only queries, add <code>.AsNoTracking()</code>. EF skips change-tracking overhead, making queries faster and lighter.
+      </div>
+
+      <h2>Seeding data</h2>
+      <pre><code class="language-csharp">protected override void OnModelCreating(ModelBuilder mb)
+{
+    mb.Entity&lt;Category&gt;().HasData(
+        new Category { Id = 1, Name = "Electronics" },
+        new Category { Id = 2, Name = "Books" });
+}</code></pre>
+      <p>Next we'll look at how EF Core tracks entities and models relationships between them.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

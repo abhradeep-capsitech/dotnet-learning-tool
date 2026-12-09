@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Introduction to ASP.NET Core Web API — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="what-is-web-api">
+  <main class="main">
+    <div class="content">
+      <h1>Introduction to ASP.NET Core Web API</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> What a Web API is, what REST means, and when to use it.</div>
+
+      <h2>What is a Web API?</h2>
+      <p>An <strong>API (Application Programming Interface)</strong> is a contract that lets two pieces of software talk to each other. A <strong>Web API</strong> exposes that contract over <strong>HTTP</strong>, so any client that speaks HTTP — a browser SPA, a mobile app, a desktop app, another backend service — can consume it.</p>
+      <p><strong>ASP.NET Core Web API</strong> is the framework for building those HTTP services in .NET. It returns <em>data</em> (typically JSON), not HTML pages, which makes it the natural backend for:</p>
+      <ul>
+        <li>Single-page apps (Angular, React, Vue)</li>
+        <li>Mobile apps (iOS, Android, .NET MAUI)</li>
+        <li>Microservices talking to each other</li>
+        <li>Third-party integrations / public APIs</li>
+      </ul>
+
+      <div class="callout">
+        <span class="c-title">MVC vs Web API</span>
+        Both are built on the same ASP.NET Core MVC foundation. An <strong>MVC</strong> controller returns <em>views</em> (HTML). A <strong>Web API</strong> controller returns <em>data</em>. In ASP.NET Core they are unified — a controller can do either — but Web API controllers typically derive from <code>ControllerBase</code> (no View support) and are decorated with <code>[ApiController]</code>.
+      </div>
+
+      <h2>What is REST?</h2>
+      <p>Most Web APIs follow <strong>REST (REpresentational State Transfer)</strong> — an architectural style, not a standard. A RESTful API models everything as <strong>resources</strong> identified by URLs, and uses standard HTTP verbs to act on them:</p>
+      <table>
+        <thead><tr><th>Verb</th><th>Meaning</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>GET</td><td>Read</td><td><code>GET /api/products</code></td></tr>
+          <tr><td>POST</td><td>Create</td><td><code>POST /api/products</code></td></tr>
+          <tr><td>PUT</td><td>Replace</td><td><code>PUT /api/products/5</code></td></tr>
+          <tr><td>PATCH</td><td>Partial update</td><td><code>PATCH /api/products/5</code></td></tr>
+          <tr><td>DELETE</td><td>Remove</td><td><code>DELETE /api/products/5</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Key REST principles</h3>
+      <ul>
+        <li><strong>Resource-based</strong> — URLs name nouns (<code>/api/orders/42</code>), not actions.</li>
+        <li><strong>Stateless</strong> — each request carries everything the server needs; the server keeps no per-client session. This is what makes APIs scale horizontally.</li>
+        <li><strong>Uniform interface</strong> — the same HTTP verbs and status codes mean the same thing everywhere.</li>
+        <li><strong>Representation</strong> — the client works with a <em>representation</em> of the resource (usually JSON), independent of how it's stored.</li>
+        <li><strong>Client–server separation</strong> — client and server evolve independently as long as the contract holds.</li>
+      </ul>
+
+      <h2>Why ASP.NET Core Web API?</h2>
+      <ul>
+        <li><strong>Cross-platform &amp; fast</strong> — runs on Windows/Linux/macOS/containers; among the fastest frameworks around.</li>
+        <li><strong>Built-in essentials</strong> — routing, model binding, validation, dependency injection, logging, and configuration all included.</li>
+        <li><strong>Content negotiation</strong> — serializes to JSON by default, XML or others on request.</li>
+        <li><strong>Great tooling</strong> — OpenAPI/Swagger, Scalar, and <code>.http</code> files for trying endpoints instantly.</li>
+        <li><strong>Secure</strong> — first-class JWT, OAuth2/OIDC, and ASP.NET Core Identity support.</li>
+      </ul>
+
+      <h2>A tiny example</h2>
+      <p>Here's the shape of a Web API controller — we'll build this up properly in later lessons:</p>
+      <pre><code class="language-csharp">[ApiController]
+[Route("api/[controller]")]
+public class ProductsController : ControllerBase
+{
+    [HttpGet]                      // GET /api/products
+    public IEnumerable&lt;Product&gt; GetAll() =&gt; _service.GetAll();
+
+    [HttpGet("{id:int}")]          // GET /api/products/5
+    public ActionResult&lt;Product&gt; GetById(int id)
+    {
+        var product = _service.Find(id);
+        return product is null ? NotFound() : Ok(product);
+    }
+
+    [HttpPost]                     // POST /api/products
+    public ActionResult&lt;Product&gt; Create(Product product)
+    {
+        _service.Add(product);
+        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
+    }
+}</code></pre>
+      <p>Notice the API returns <strong>data and status codes</strong> — never HTML. In the next lesson we'll look at HTTP itself, the protocol everything here is built on.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

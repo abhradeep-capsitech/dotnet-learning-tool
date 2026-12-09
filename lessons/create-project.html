@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Creating & Testing a Web API Project — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="create-project">
+  <main class="main">
+    <div class="content">
+      <h1>Creating &amp; Testing a Web API Project</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Scaffold, run, and exercise an API.</div>
+
+      <h2>Create &amp; run</h2>
+      <pre><code class="language-bash">dotnet new webapi --use-controllers -o MyApi
+cd MyApi
+dotnet run          # or: dotnet watch run  (hot reload)</code></pre>
+      <div class="callout">
+        <span class="c-title">Template default changed</span>
+        Since .NET 8, <code>dotnet new webapi</code> scaffolds a <strong>Minimal API</strong>. Pass <code>--use-controllers</code> for the controller-based template this hub mostly uses. In Visual Studio: <em>ASP.NET Core Web API</em> → .NET 10.0, <em>Use controllers</em> + <em>Enable OpenAPI</em> checked.
+      </div>
+      <p>Kestrel prints the listening URLs (ports live in <code>Properties/launchSettings.json</code>). The template ships a sample <code>/weatherforecast</code> endpoint.</p>
+
+      <h2>Handy CLI</h2>
+      <pre><code class="language-bash">dotnet build
+dotnet add package &lt;name&gt;
+dotnet new list</code></pre>
+
+      <h2>Testing — three options</h2>
+      <h3>1. The built-in <code>.http</code> file (run inside VS / VS Code)</h3>
+      <pre><code class="language-bash">@host = https://localhost:7001
+
+GET {{host}}/weatherforecast
+Accept: application/json
+
+###
+POST {{host}}/api/products
+Content-Type: application/json
+
+{ "name": "Mouse", "price": 25.0 }</code></pre>
+
+      <h3>2. Scalar / Swagger UI</h3>
+      <p>With OpenAPI enabled, browse <code>/scalar/v1</code> (or <code>/swagger</code>) to invoke endpoints interactively — see the <a href="openapi-swagger.html">OpenAPI lesson</a>.</p>
+
+      <h3>3. Postman / curl</h3>
+      <p>Pick the verb + URL; for writes set <strong>Body → raw → JSON</strong> and add headers (e.g. <code>Authorization</code>). Inspect status, body, and response headers.</p>
+
+      <div class="callout tip">
+        <span class="c-title">HTTPS failing locally?</span>
+        Run <code>dotnet dev-certs https --trust</code> once.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

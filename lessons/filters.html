@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Filters & Request Pipeline — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="filters">
+  <main class="main">
+    <div class="content">
+      <h1>Filters &amp; the Request Processing Pipeline</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Run cross-cutting logic around your actions.</div>
+
+      <p><strong>Filters</strong> let you run code at specific stages of the MVC/Web API action pipeline — for logging, authorization, caching, exception handling, and more — without cluttering your actions.</p>
+
+      <h2>The filter pipeline (order)</h2>
+      <ol>
+        <li><strong>Authorization filters</strong> — run first; decide if the request may proceed.</li>
+        <li><strong>Resource filters</strong> — wrap everything after auth (good for caching/short-circuiting).</li>
+        <li><strong>Action filters</strong> — run just before &amp; after the action method.</li>
+        <li><strong>Exception filters</strong> — handle unhandled exceptions from the action.</li>
+        <li><strong>Result filters</strong> — run just before &amp; after the result executes.</li>
+      </ol>
+      <div class="callout">
+        <span class="c-title">Filters vs Middleware</span>
+        Middleware operates on the raw HTTP pipeline for <em>every</em> request and knows nothing about MVC. Filters run <em>inside</em> MVC and have access to action context, model state, and the selected action — use them for MVC-specific concerns.
+      </div>
+
+      <h2>Action filter</h2>
+      <pre><code class="language-csharp">public class LogActionFilter(ILogger&lt;LogActionFilter&gt; logger) : IActionFilter
+{
+    public void OnActionExecuting(ActionExecutingContext ctx)
+        =&gt; logger.LogInformation("Executing {Action}", ctx.ActionDescriptor.DisplayName);
+
+    public void OnActionExecuted(ActionExecutedContext ctx)
+        =&gt; logger.LogInformation("Executed with {Status}",
+               (ctx.Result as ObjectResult)?.StatusCode);
+}</code></pre>
+
+      <h2>Exception filter</h2>
+      <pre><code class="language-csharp">public class ApiExceptionFilter : IExceptionFilter
+{
+    public void OnException(ExceptionContext ctx)
+    {
+        var problem = new ProblemDetails
+        {
+            Title = "An unexpected error occurred.",
+            Status = StatusCodes.Status500InternalServerError,
+            Detail = ctx.Exception.Message
+        };
+        ctx.Result = new ObjectResult(problem) { StatusCode = 500 };
+        ctx.ExceptionHandled = true;
+    }
+}</code></pre>
+
+      <h2>Result filter</h2>
+      <pre><code class="language-csharp">public class AddHeaderResultFilter : IResultFilter
+{
+    public void OnResultExecuting(ResultExecutingContext ctx)
+        =&gt; ctx.HttpContext.Response.Headers["X-Api-Version"] = "1.0";
+    public void OnResultExecuted(ResultExecutedContext ctx) { }
+}</code></pre>
+
+      <h2>Registering filters</h2>
+      <pre><code class="language-csharp">// 1. Globally — every action
+builder.Services.AddControllers(o =&gt;
+{
+    o.Filters.Add&lt;ApiExceptionFilter&gt;();
+});
+
+// 2. On a controller or action
+[ServiceFilter(typeof(LogActionFilter))]   // resolves from DI
+public class ProductsController : ControllerBase { }
+
+[TypeFilter(typeof(LogActionFilter))]      // instantiates with DI args
+[HttpGet] public IActionResult Get() =&gt; Ok();</code></pre>
+
+      <h3>ServiceFilter vs TypeFilter</h3>
+      <ul>
+        <li><strong><code>[ServiceFilter]</code></strong> — the filter must be registered in DI; its dependencies are resolved by the container.</li>
+        <li><strong><code>[TypeFilter]</code></strong> — the filter need not be in DI; it's created per use, with constructor dependencies resolved (and you can pass extra arguments).</li>
+      </ul>
+
+      <h2>Custom authorization filter</h2>
+      <pre><code class="language-csharp">public class ApiKeyFilter : IAuthorizationFilter
+{
+    public void OnAuthorization(AuthorizationFilterContext ctx)
+    {
+        if (!ctx.HttpContext.Request.Headers.TryGetValue("X-Api-Key", out var key)
+            || key != "secret")
+        {
+            ctx.Result = new UnauthorizedResult();   // short-circuit with 401
+        }
+    }
+}</code></pre>
+
+      <h2>The full request lifecycle</h2>
+      <pre><code class="language-bash">Request
+  -&gt; Middleware pipeline (HTTPS, routing, auth, CORS, ...)
+     -&gt; Endpoint selected
+        -&gt; Authorization filters
+           -&gt; Resource filters (before)
+              -&gt; Model binding + validation
+                 -&gt; Action filters (before)
+                    -&gt; ACTION METHOD
+                 -&gt; Action filters (after)
+              -&gt; Result filters (before) -&gt; RESULT -&gt; Result filters (after)
+           -&gt; Resource filters (after)
+  &lt;- Response back out through middleware</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Modern alternatives</span>
+        For global exception handling, <code>IExceptionHandler</code> + <code>app.UseExceptionHandler()</code> (with <code>AddProblemDetails()</code>) is often cleaner than an exception filter. Pick filters when you need action-level context.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

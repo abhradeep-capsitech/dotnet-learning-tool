@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>gRPC, CQRS, GraphQL, Circuit Breaker & OData — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-patterns">
+  <main class="main">
+    <div class="content">
+      <h1>gRPC, CQRS, GraphQL, Circuit Breaker &amp; OData</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The patterns &amp; protocols that round out a microservice toolbox.</div>
+
+      <h2>gRPC — fast service-to-service calls</h2>
+      <p>Contract-first RPC over HTTP/2 using Protocol Buffers. Much faster and smaller than JSON/HTTP — ideal for internal service communication.</p>
+      <pre><code class="language-bash"># greet.proto
+service Greeter { rpc SayHello (HelloRequest) returns (HelloReply); }
+message HelloRequest { string name = 1; }
+message HelloReply   { string message = 1; }</code></pre>
+      <pre><code class="language-csharp">// server
+public class GreeterService : Greeter.GreeterBase
+{
+    public override Task&lt;HelloReply&gt; SayHello(HelloRequest r, ServerCallContext ctx)
+        =&gt; Task.FromResult(new HelloReply { Message = $"Hello {r.Name}" });
+}
+app.MapGrpcService&lt;GreeterService&gt;();
+
+// client
+var channel = GrpcChannel.ForAddress("https://localhost:7002");
+var client = new Greeter.GreeterClient(channel);
+var reply = await client.SayHelloAsync(new HelloRequest { Name = "Ana" });</code></pre>
+
+      <h2>CQRS — separate reads and writes</h2>
+      <p><strong>Command Query Responsibility Segregation</strong> splits the write model (commands that change state) from the read model (queries). Often paired with MediatR.</p>
+      <pre><code class="language-csharp">// command (write)
+public record CreateProduct(string Name, decimal Price) : IRequest&lt;Guid&gt;;
+public class CreateProductHandler : IRequestHandler&lt;CreateProduct, Guid&gt; { /* ... */ }
+
+// query (read) — can hit a denormalized read store
+public record GetProduct(Guid Id) : IRequest&lt;ProductDto&gt;;
+public class GetProductHandler : IRequestHandler&lt;GetProduct, ProductDto&gt; { /* ... */ }
+
+// controller
+[HttpPost] public Task&lt;Guid&gt; Create(CreateProduct cmd) =&gt; _mediator.Send(cmd);
+[HttpGet("{id:guid}")] public Task&lt;ProductDto&gt; Get(Guid id) =&gt; _mediator.Send(new GetProduct(id));</code></pre>
+      <p>Benefits: independent scaling/optimization of reads vs writes, clearer handlers. Cost: more types; use it where read and write needs genuinely diverge.</p>
+
+      <h2>GraphQL — client-shaped queries (Hot Chocolate)</h2>
+      <p>GraphQL lets clients request exactly the fields they need from one endpoint. <strong>Hot Chocolate</strong> is the leading .NET implementation.</p>
+      <pre><code class="language-bash">dotnet add package HotChocolate.AspNetCore</code></pre>
+      <pre><code class="language-csharp">public class Query
+{
+    public IQueryable&lt;Product&gt; GetProducts([Service] AppDbContext db) =&gt; db.Products;
+}
+
+builder.Services.AddGraphQLServer().AddQueryType&lt;Query&gt;().AddProjections().AddFiltering();
+var app = builder.Build();
+app.MapGraphQL();   // /graphql with Banana Cake Pop IDE</code></pre>
+      <pre><code class="language-bash"># client query — ask for only what you need
+{ products { id name } }</code></pre>
+
+      <h2>Circuit Breaker — fail fast &amp; recover</h2>
+      <p>When a downstream service is failing, a <strong>circuit breaker</strong> stops hammering it: after N failures it "opens" and fails fast, then periodically tries again. .NET 8+ ships <code>Microsoft.Extensions.Http.Resilience</code> (built on Polly).</p>
+      <pre><code class="language-bash">dotnet add package Microsoft.Extensions.Http.Resilience</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddHttpClient&lt;ProductClient&gt;()
+    .AddStandardResilienceHandler();   // retry + circuit breaker + timeout, preconfigured</code></pre>
+      <p>See the next lesson for custom retry/circuit-breaker pipelines with Polly.</p>
+
+      <h2>CORS in microservices</h2>
+      <p>Usually configured <strong>at the gateway</strong> (one place) rather than per service. The rules are the same as the Web API <a href="cors.html">CORS</a> lesson — whitelist the front-end origins and the methods/headers they use.</p>
+
+      <h2>OData — query-able REST</h2>
+      <p>OData adds URL-based querying ($filter, $select, $orderby, $top, $expand) to REST endpoints.</p>
+      <pre><code class="language-bash">dotnet add package Microsoft.AspNetCore.OData</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddControllers().AddOData(o =&gt; o
+    .Select().Filter().OrderBy().Expand().SetMaxTop(100).Count());</code></pre>
+      <pre><code class="language-bash">GET /api/products?$filter=Price gt 100&amp;$orderby=Name&amp;$select=Id,Name&amp;$top=10</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Choosing protocols</span>
+        REST for public APIs; <strong>gRPC</strong> for fast internal calls; <strong>GraphQL</strong> when clients need flexible, shaped reads; <strong>OData</strong> when you want standardized query options over REST. Apply CQRS and circuit breakers where complexity and failure modes justify them.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EF Core Advanced — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-core-advanced">
+  <main class="main">
+    <div class="content">
+      <h1>Inheritance, Transactions, Stored Procedures &amp; DB-First</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The advanced EF Core toolkit.</div>
+
+      <h2>Inheritance mapping</h2>
+      <p>EF Core maps a C# class hierarchy to tables in three ways:</p>
+      <table>
+        <thead><tr><th>Strategy</th><th>Tables</th><th>Trade-off</th></tr></thead>
+        <tbody>
+          <tr><td><strong>TPH</strong> (default)</td><td>One table + discriminator column</td><td>Fast; nullable columns for subtype fields</td></tr>
+          <tr><td><strong>TPT</strong></td><td>One table per type (joined)</td><td>Normalized; more joins</td></tr>
+          <tr><td><strong>TPC</strong></td><td>One table per concrete type</td><td>No joins; duplicated columns</td></tr>
+        </tbody>
+      </table>
+      <pre><code class="language-csharp">public abstract class Payment { public int Id; public decimal Amount; }
+public class CardPayment : Payment { public string Last4 = ""; }
+public class UpiPayment  : Payment { public string Vpa = ""; }
+
+// TPH (default) — customize the discriminator
+mb.Entity&lt;Payment&gt;()
+  .HasDiscriminator&lt;string&gt;("PaymentType")
+  .HasValue&lt;CardPayment&gt;("card")
+  .HasValue&lt;UpiPayment&gt;("upi");
+
+// TPT:  mb.Entity&lt;CardPayment&gt;().ToTable("CardPayments");
+// TPC:  mb.Entity&lt;Payment&gt;().UseTpcMappingStrategy();</code></pre>
+
+      <h2>Transactions</h2>
+      <p>A single <code>SaveChanges()</code> is already atomic. For multiple operations that must succeed or fail together, use an explicit transaction.</p>
+      <pre><code class="language-csharp">using var tx = await db.Database.BeginTransactionAsync();
+try
+{
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    account.Balance -= order.Total;
+    await db.SaveChangesAsync();
+
+    await tx.CommitAsync();
+}
+catch
+{
+    await tx.RollbackAsync();
+    throw;
+}</code></pre>
+      <div class="callout tip">
+        <span class="c-title">Execution strategy &amp; retries</span>
+        With <code>EnableRetryOnFailure()</code> (good for Azure SQL), wrap multi-step transactions in <code>db.Database.CreateExecutionStrategy().ExecuteAsync(...)</code> so retries replay the whole unit safely.
+      </div>
+
+      <h2>Raw SQL &amp; stored procedures</h2>
+      <pre><code class="language-csharp">// query returning entities
+var products = await db.Products
+    .FromSqlInterpolated($"EXEC GetProductsByCategory {categoryId}")
+    .ToListAsync();
+
+// safe parameterized raw query
+var cheap = await db.Products
+    .FromSql($"SELECT * FROM Products WHERE Price &lt; {max}")
+    .ToListAsync();
+
+// non-query (INSERT/UPDATE/DELETE or a proc)
+await db.Database.ExecuteSqlInterpolatedAsync(
+    $"EXEC ArchiveOrders {cutoffDate}");</code></pre>
+      <div class="callout warn">
+        <span class="c-title">Always parameterize</span>
+        Use <code>FromSql</code>/<code>FromSqlInterpolated</code> (interpolated values become parameters). Never concatenate user input into SQL strings — that's SQL injection.
+      </div>
+
+      <h3>Bulk operations (EF Core 7+)</h3>
+      <p>Update/delete without loading entities — translated to a single SQL statement:</p>
+      <pre><code class="language-csharp">await db.Products.Where(p =&gt; p.Price &lt; 1)
+    .ExecuteDeleteAsync();
+
+await db.Products.Where(p =&gt; p.CategoryId == 3)
+    .ExecuteUpdateAsync(s =&gt; s.SetProperty(p =&gt; p.Price, p =&gt; p.Price * 1.1m));</code></pre>
+
+      <h2>Database-First (scaffolding)</h2>
+      <p>Generate entities + <code>DbContext</code> from an existing database:</p>
+      <pre><code class="language-bash">dotnet ef dbcontext scaffold \
+  "Server=.;Database=ShopDb;Trusted_Connection=True;TrustServerCertificate=True" \
+  Microsoft.EntityFrameworkCore.SqlServer \
+  --output-dir Models --context AppDbContext</code></pre>
+      <p>Use this when the schema is owned by a DBA or already exists. Code-First with migrations is preferred for greenfield projects.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

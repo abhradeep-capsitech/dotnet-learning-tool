@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Webhook Delivery System — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="webhook-delivery">
+  <main class="main">
+    <div class="content">
+      <h1>Project: Webhook Delivery System</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Reliable outbound delivery: signing, retries, back-off, DLQ, idempotency.</div>
+
+      <p>A webhook system delivers your events to <em>other people's</em> HTTP endpoints — which are slow, flaky, and sometimes down. The engineering is all about <strong>reliable delivery to unreliable receivers</strong>: durable queuing, retries with back-off, signing, and observability. Almost no business logic.</p>
+
+      <h2>Core model</h2>
+      <pre><code class="language-sql">Subscriptions ( Id, OwnerId, TargetUrl, Secret, EventTypes[], IsActive )
+Deliveries    ( Id, SubscriptionId, EventId, Payload, Status,
+                Attempt, NextAttemptUtc, LastStatusCode, CreatedUtc )
+-- Status: Pending | Delivering | Succeeded | Failed | DeadLettered</code></pre>
+
+      <h2>The delivery pipeline</h2>
+      <pre><code class="language-bash">Event occurs
+   -&gt; fan out to matching subscriptions (create a Delivery row each)   [persist first]
+   -&gt; enqueue delivery jobs (durable queue / outbox)
+        -&gt; worker: POST payload to TargetUrl with HMAC signature
+             success (2xx)  -&gt; Succeeded
+             failure/timeout -&gt; schedule retry (exponential back-off + jitter)
+             exhausted retries -&gt; DeadLettered  (+ alert/disable)</code></pre>
+      <div class="callout">
+        <span class="c-title">Persist before you send</span>
+        Write the <code>Delivery</code> rows in the same transaction as the event (outbox), then hand off to workers. If the process crashes mid-flight, nothing is lost — a worker picks it up again.
+      </div>
+
+      <h2>Signing (so receivers can trust you)</h2>
+      <p>Sign each request body with the subscription's secret using HMAC-SHA256, plus a timestamp to prevent replay. Receivers recompute and compare.</p>
+      <pre><code class="language-csharp">public static (string sig, long ts) Sign(string body, string secret)
+{
+    var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+    var payload = $"{ts}.{body}";
+    var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(payload));
+    return (Convert.ToHexString(hash).ToLowerInvariant(), ts);
+}
+
+// request headers
+// X-Signature: sha256=&lt;hex&gt;
+// X-Timestamp: &lt;unix&gt;
+// X-Event-Id:  &lt;guid&gt;   (lets receivers dedupe)</code></pre>
+
+      <h2>The worker — send with timeout &amp; classify result</h2>
+      <pre><code class="language-csharp">public async Task AttemptAsync(Delivery d, CancellationToken ct)
+{
+    var sub = await _subs.GetAsync(d.SubscriptionId, ct);
+    var (sig, ts) = Sign(d.Payload, sub.Secret);
+
+    using var req = new HttpRequestMessage(HttpMethod.Post, sub.TargetUrl)
+    {
+        Content = new StringContent(d.Payload, Encoding.UTF8, "application/json")
+    };
+    req.Headers.Add("X-Signature", $"sha256={sig}");
+    req.Headers.Add("X-Timestamp", ts.ToString());
+    req.Headers.Add("X-Event-Id", d.EventId.ToString());
+
+    try
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));                 // per-attempt timeout
+        var res = await _http.SendAsync(req, cts.Token);
+        if (res.IsSuccessStatusCode) await _store.MarkSucceeded(d, (int)res.StatusCode);
+        else                         await ScheduleRetry(d, (int)res.StatusCode);
+    }
+    catch (Exception)                                              // timeout / DNS / refused
+    {
+        await ScheduleRetry(d, statusCode: null);
+    }
+}</code></pre>
+
+      <h2>Retries with exponential back-off + jitter</h2>
+      <pre><code class="language-csharp">private async Task ScheduleRetry(Delivery d, int? statusCode)
+{
+    const int maxAttempts = 8;
+    d.Attempt++;
+    d.LastStatusCode = statusCode;
+
+    if (d.Attempt &gt;= maxAttempts || IsPermanent(statusCode))       // 4xx (except 429) = give up
+    {
+        await _store.DeadLetter(d);                                // move to DLQ, alert owner
+        return;
+    }
+    // 1s, 2s, 4s, ... capped, plus random jitter to avoid thundering herds
+    var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, d.Attempt), 3600))
+              + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 1000));
+    d.NextAttemptUtc = DateTime.UtcNow + delay;
+    await _store.Reschedule(d);
+}
+
+static bool IsPermanent(int? code) =&gt; code is &gt;= 400 and &lt; 500 and not 429;</code></pre>
+      <div class="callout tip">
+        <span class="c-title">Retry only what's retryable</span>
+        5xx, 429, and network errors → retry. Most 4xx (bad request, 404) → permanent; stop immediately. Honor <code>Retry-After</code> on 429/503.
+      </div>
+
+      <h2>Idempotency &amp; ordering</h2>
+      <ul>
+        <li><strong>At-least-once</strong> delivery is the realistic guarantee — the same event may arrive twice. The <code>X-Event-Id</code> lets receivers dedupe.</li>
+        <li><strong>Ordering</strong> isn't guaranteed under retries. If a subscriber needs order, deliver per-subscription sequentially (a single-concurrency queue/partition keyed by subscription).</li>
+      </ul>
+
+      <h2>Protecting yourself &amp; receivers</h2>
+      <ul>
+        <li><strong>Per-subscriber rate limits / concurrency caps</strong> so one slow endpoint can't starve workers.</li>
+        <li><strong>Circuit breaker per endpoint</strong> — stop hammering a consistently-failing target; probe later (see <a href="ms-resilience-versioning.html">Resilience</a>).</li>
+        <li><strong>SSRF guard</strong> — validate target URLs; block internal/loopback/metadata IP ranges.</li>
+        <li><strong>Auto-disable</strong> subscriptions that dead-letter repeatedly; notify the owner.</li>
+      </ul>
+
+      <h2>Dead-letter queue &amp; replay</h2>
+      <p>Exhausted deliveries land in a DLQ with the full payload and attempt history. Expose <code>POST /deliveries/{id}/replay</code> so owners can re-trigger after fixing their endpoint — invaluable for operability.</p>
+
+      <h2>Scheduling the due work</h2>
+      <pre><code class="language-csharp">// a BackgroundService polls for due deliveries (or use a delay queue / Hangfire / Quartz)
+public class DeliveryScheduler(IServiceProvider sp) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            using var scope = sp.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService&lt;IDeliveryStore&gt;();
+            var due = await store.ClaimDueAsync(batch: 100, ct);   // NextAttemptUtc &lt;= now
+            await Parallel.ForEachAsync(due, ct, /* worker.AttemptAsync */);
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        }
+    }
+}</code></pre>
+
+      <h2>Senior-level talking points</h2>
+      <ul>
+        <li>Treat delivery as a <strong>durable, retryable job</strong>, not an inline HTTP call — persist first, then process.</li>
+        <li><strong>At-least-once + idempotency keys</strong> is the pragmatic contract; document it for consumers.</li>
+        <li>Back-off <strong>with jitter</strong> and a circuit breaker protect both you and flaky receivers.</li>
+        <li>Classify failures: retry transient, drop permanent, DLQ the exhausted.</li>
+        <li>Operability features (DLQ, replay, delivery logs, auto-disable) are part of the product, not extras.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

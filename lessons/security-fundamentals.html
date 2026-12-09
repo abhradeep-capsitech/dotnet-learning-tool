@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Password Hashing, Encryption & HMAC — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="security-fundamentals">
+  <main class="main">
+    <div class="content">
+      <h1>Password Hashing, Encryption &amp; HMAC</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The cryptographic building blocks for a secure API.</div>
+
+      <h2>Hashing passwords</h2>
+      <p>Never store passwords in plain text or with reversible encryption. Store a <strong>salted hash</strong> produced by a slow, purpose-built algorithm. The easiest correct option is ASP.NET Core Identity's <code>PasswordHasher</code> (PBKDF2 with salt and many iterations):</p>
+      <pre><code class="language-csharp">var hasher = new PasswordHasher&lt;User&gt;();
+
+// on registration
+user.PasswordHash = hasher.HashPassword(user, plainPassword);
+
+// on login
+var result = hasher.VerifyHashedPassword(user, user.PasswordHash, attempt);
+if (result == PasswordVerificationResult.Success) { /* ok */ }</code></pre>
+      <div class="callout">
+        <span class="c-title">Why salt + slow hash?</span>
+        A <strong>salt</strong> (random per-user value) defeats precomputed rainbow tables. A <strong>slow</strong> algorithm (PBKDF2/bcrypt/Argon2) makes brute-forcing expensive. Never use fast hashes like MD5/SHA-256 alone for passwords.
+      </div>
+
+      <h2>Symmetric encryption (AES)</h2>
+      <p>Same key encrypts and decrypts. Use for data you need to read back (e.g. a stored token).</p>
+      <pre><code class="language-csharp">using System.Security.Cryptography;
+
+public static byte[] Encrypt(string plain, byte[] key, byte[] iv)
+{
+    using var aes = Aes.Create();
+    aes.Key = key; aes.IV = iv;
+    using var enc = aes.CreateEncryptor();
+    var bytes = System.Text.Encoding.UTF8.GetBytes(plain);
+    return enc.TransformFinalBlock(bytes, 0, bytes.Length);
+}</code></pre>
+      <div class="callout tip">
+        <span class="c-title">Prefer the Data Protection API</span>
+        For app-level encryption (cookies, tokens, small secrets), use ASP.NET Core's built-in <strong>Data Protection</strong> — it manages keys and rotation for you:
+        <pre><code class="language-csharp">builder.Services.AddDataProtection();
+var protector = provider.CreateProtector("MyPurpose");
+var cipher = protector.Protect("secret");
+var plain  = protector.Unprotect(cipher);</code></pre>
+      </div>
+
+      <h2>Asymmetric encryption (RSA)</h2>
+      <p>A <strong>public key</strong> encrypts (or verifies); a <strong>private key</strong> decrypts (or signs). Used for key exchange and digital signatures — including signing JWTs with RS256.</p>
+      <pre><code class="language-csharp">using var rsa = RSA.Create(2048);
+var publicKey  = rsa.ExportRSAPublicKey();
+var privateKey = rsa.ExportRSAPrivateKey();
+
+var cipher = rsa.Encrypt(data, RSAEncryptionPadding.OaepSHA256); // with public key
+var plain  = rsa.Decrypt(cipher, RSAEncryptionPadding.OaepSHA256); // with private key</code></pre>
+
+      <h2>HMAC — message authentication</h2>
+      <p>An <strong>HMAC</strong> combines a secret key with a hash to prove a message is authentic and untampered. Common for signing API requests or webhooks.</p>
+      <pre><code class="language-csharp">using System.Security.Cryptography;
+
+public static string Sign(string message, byte[] secret)
+{
+    using var hmac = new HMACSHA256(secret);
+    var hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(message));
+    return Convert.ToBase64String(hash);
+}
+
+// verify with a constant-time comparison to avoid timing attacks
+bool valid = CryptographicOperations.FixedTimeEquals(
+    Convert.FromBase64String(received), Convert.FromBase64String(expected));</code></pre>
+      <p><strong>HMAC authentication</strong> for an API: the client signs the request (method + path + body + timestamp) with a shared secret and sends the signature in a header; the server recomputes and compares it, rejecting mismatches or stale timestamps (replay protection).</p>
+
+      <div class="callout warn">
+        <span class="c-title">Golden rules</span>
+        Never roll your own crypto primitives. Keep keys out of source — use User Secrets / environment variables / a key vault. Always use HTTPS. Use constant-time comparisons for secrets.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

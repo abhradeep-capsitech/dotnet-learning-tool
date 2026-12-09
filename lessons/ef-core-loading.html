@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lazy, Eager & Explicit Loading — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-core-loading">
+  <main class="main">
+    <div class="content">
+      <h1>Lazy, Eager &amp; Explicit Loading</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Three ways to load related data — and the N+1 trap.</div>
+
+      <p>When you load an entity, its related data isn't automatically included. EF Core gives three strategies to fetch it.</p>
+
+      <h2>1. Eager loading — <code>Include</code> (recommended for APIs)</h2>
+      <p>Load related data up front in the same query with <code>Include</code> / <code>ThenInclude</code>.</p>
+      <pre><code class="language-csharp">var products = await db.Products
+    .Include(p =&gt; p.Category)                 // join Category
+    .ToListAsync();
+
+// nested
+var orders = await db.Orders
+    .Include(o =&gt; o.Items)
+        .ThenInclude(i =&gt; i.Product)
+    .ToListAsync();</code></pre>
+      <p>Predictable and efficient — one (or a few) queries. Best choice for Web APIs where you know what you need.</p>
+
+      <h2>2. Explicit loading</h2>
+      <p>Load related data on demand <em>after</em> fetching the main entity, via the change tracker.</p>
+      <pre><code class="language-csharp">var category = await db.Categories.FindAsync(1);
+
+// load a collection
+await db.Entry(category).Collection(c =&gt; c.Products).LoadAsync();
+
+// load a reference
+var product = await db.Products.FindAsync(5);
+await db.Entry(product).Reference(p =&gt; p.Category).LoadAsync();</code></pre>
+      <p>Useful when you only sometimes need the related data.</p>
+
+      <h2>3. Lazy loading</h2>
+      <p>Related data loads automatically the first time you access the navigation property. Requires the proxies package and <code>virtual</code> navigations.</p>
+      <pre><code class="language-bash">dotnet add package Microsoft.EntityFrameworkCore.Proxies</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddDbContext&lt;AppDbContext&gt;(o =&gt;
+    o.UseLazyLoadingProxies()
+     .UseSqlServer(cs));
+
+public class Product
+{
+    public int Id { get; set; }
+    public virtual Category Category { get; set; } = null!;  // must be virtual
+}</code></pre>
+      <div class="callout warn">
+        <span class="c-title">Beware the N+1 problem</span>
+        Lazy loading inside a loop fires a separate query per item — 100 products = 100+ extra queries. In Web APIs this silently kills performance (and can throw if the context is disposed during serialization). <strong>Prefer eager loading</strong> with <code>Include</code>, or project to a DTO.
+      </div>
+
+      <h2>Projection — often the best option</h2>
+      <p>Select exactly the shape you need. EF generates a lean SQL query and no over-fetching:</p>
+      <pre><code class="language-csharp">var result = await db.Products
+    .Select(p =&gt; new ProductResponse(
+        p.Id, p.Name, p.Price, p.Category.Name))   // JOIN only the columns used
+    .ToListAsync();</code></pre>
+
+      <table>
+        <thead><tr><th>Strategy</th><th>When loaded</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td>Eager (<code>Include</code>)</td><td>Up front</td><td>APIs — you know what you need</td></tr>
+          <tr><td>Explicit</td><td>On demand, manually</td><td>Conditional related data</td></tr>
+          <tr><td>Lazy</td><td>On first access</td><td>Desktop apps; risky in APIs</td></tr>
+          <tr><td>Projection</td><td>Up front, shaped</td><td>Read endpoints (fastest)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

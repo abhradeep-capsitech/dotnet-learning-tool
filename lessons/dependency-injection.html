@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dependency Injection & Service Lifetimes — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="dependency-injection">
+  <main class="main">
+    <div class="content">
+      <h1>Dependency Injection &amp; Service Lifetimes</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The DI container at the heart of ASP.NET Core.</div>
+
+      <h2>What is Dependency Injection?</h2>
+      <p><strong>Dependency Injection (DI)</strong> is a design pattern where a class receives the objects it depends on from the outside instead of creating them itself. ASP.NET Core has a <strong>built-in IoC container</strong>, so DI is the default way everything is wired together.</p>
+      <p>Benefits: <strong>loose coupling</strong>, easy <strong>testing</strong> (inject mocks/fakes), centralized <strong>lifetime management</strong>, and clear dependencies.</p>
+
+      <h2>Register &amp; resolve</h2>
+      <p>You register services on <code>builder.Services</code> (the container). They're then injected wherever needed — most commonly via constructors.</p>
+      <pre><code class="language-csharp">// Program.cs — registration
+builder.Services.AddScoped&lt;IProductService, ProductService&gt;();
+builder.Services.AddSingleton&lt;IClock, SystemClock&gt;();
+builder.Services.AddTransient&lt;IEmailSender, EmailSender&gt;();</code></pre>
+      <pre><code class="language-csharp">// Controller — constructor injection
+public class ProductsController : ControllerBase
+{
+    private readonly IProductService _service;
+    public ProductsController(IProductService service) =&gt; _service = service;
+}</code></pre>
+
+      <div class="callout">
+        <span class="c-title">Primary constructors (C# 12+)</span>
+        You can shorten injection with a primary constructor:
+        <pre><code class="language-csharp">public class ProductsController(IProductService service) : ControllerBase
+{
+    [HttpGet] public IActionResult GetAll() =&gt; Ok(service.GetAll());
+}</code></pre>
+      </div>
+
+      <h2>The three lifetimes</h2>
+      <table>
+        <thead><tr><th>Lifetime</th><th>Instance created</th><th>Lives for</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Transient</strong></td><td>Every time it's requested</td><td>A single use</td></tr>
+          <tr><td><strong>Scoped</strong></td><td>Once per HTTP request</td><td>The whole request</td></tr>
+          <tr><td><strong>Singleton</strong></td><td>Once for the app</td><td>Entire app lifetime</td></tr>
+        </tbody>
+      </table>
+
+      <h3>When to use which</h3>
+      <ul>
+        <li><strong>Transient</strong> — lightweight, stateless services. A fresh instance each injection.</li>
+        <li><strong>Scoped</strong> — the default for most services, especially anything using <code>DbContext</code> (EF Core registers its context as scoped). One shared instance per request.</li>
+        <li><strong>Singleton</strong> — stateless, thread-safe, expensive-to-create services (caches, config, clocks). Created once and shared by everyone.</li>
+      </ul>
+
+      <div class="callout warn">
+        <span class="c-title">The captive dependency trap</span>
+        Never inject a <strong>Scoped</strong> (or Transient) service into a <strong>Singleton</strong>. The singleton captures that instance for the app's lifetime, breaking per-request semantics — e.g. a disposed <code>DbContext</code> reused across requests. In development the container throws a scope-validation error to catch this. If a singleton truly needs a scoped service, inject <code>IServiceScopeFactory</code> and create a scope on demand.
+      </div>
+
+      <h2>Registration shortcuts</h2>
+      <pre><code class="language-csharp">// register an existing instance
+builder.Services.AddSingleton&lt;IClock&gt;(new SystemClock());
+
+// factory registration (resolve dependencies at creation time)
+builder.Services.AddScoped&lt;IReport&gt;(sp =&gt;
+    new Report(sp.GetRequiredService&lt;AppDbContext&gt;()));
+
+// TryAdd — only register if not already present
+builder.Services.TryAddScoped&lt;IProductService, ProductService&gt;();
+
+// register multiple implementations, inject IEnumerable&lt;T&gt;
+builder.Services.AddScoped&lt;INotifier, EmailNotifier&gt;();
+builder.Services.AddScoped&lt;INotifier, SmsNotifier&gt;();
+// ctor: IEnumerable&lt;INotifier&gt; notifiers</code></pre>
+
+      <h2>Keyed services (.NET 8+)</h2>
+      <p>Register several implementations of the same interface and resolve them by key:</p>
+      <pre><code class="language-csharp">builder.Services.AddKeyedScoped&lt;IPaymentGateway, StripeGateway&gt;("stripe");
+builder.Services.AddKeyedScoped&lt;IPaymentGateway, PayPalGateway&gt;("paypal");
+
+public class CheckoutController(
+    [FromKeyedServices("stripe")] IPaymentGateway gateway) : ControllerBase { }</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Rule of thumb</span>
+        Default to <strong>Scoped</strong>. Use <strong>Singleton</strong> only for shared, thread-safe, stateless state. Use <strong>Transient</strong> for cheap, short-lived helpers.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

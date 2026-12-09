@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controllers — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="controllers">
+  <main class="main">
+    <div class="content">
+      <h1>Controllers</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The classes that handle incoming HTTP requests.</div>
+
+      <p>A <strong>controller</strong> groups related endpoints (actions). In a Web API, controllers derive from <code>ControllerBase</code> and are decorated with <code>[ApiController]</code>.</p>
+
+      <pre><code class="language-csharp">[ApiController]
+[Route("api/[controller]")]          // -&gt; api/products
+public class ProductsController : ControllerBase
+{
+    private readonly IProductService _service;
+
+    public ProductsController(IProductService service) // DI via constructor
+    {
+        _service = service;
+    }
+
+    [HttpGet]
+    public ActionResult&lt;IEnumerable&lt;Product&gt;&gt; GetAll() =&gt; Ok(_service.GetAll());
+
+    [HttpGet("{id:int}")]
+    public ActionResult&lt;Product&gt; GetById(int id)
+    {
+        var product = _service.Find(id);
+        return product is null ? NotFound() : Ok(product);
+    }
+
+    [HttpPost]
+    public ActionResult&lt;Product&gt; Create(ProductDto dto)
+    {
+        var created = _service.Add(dto);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    [HttpPut("{id:int}")]
+    public IActionResult Update(int id, ProductDto dto)
+    {
+        if (!_service.Exists(id)) return NotFound();
+        _service.Update(id, dto);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}")]
+    public IActionResult Delete(int id)
+    {
+        if (!_service.Exists(id)) return NotFound();
+        _service.Remove(id);
+        return NoContent();
+    }
+}</code></pre>
+
+      <h2><code>ControllerBase</code> vs <code>Controller</code></h2>
+      <ul>
+        <li><strong><code>ControllerBase</code></strong> — HTTP essentials (<code>Ok</code>, <code>NotFound</code>, <code>CreatedAtAction</code>, model binding, validation). Use this for Web APIs.</li>
+        <li><strong><code>Controller</code></strong> — adds View/Razor support. Only needed for MVC apps that render HTML.</li>
+      </ul>
+
+      <h2>What <code>[ApiController]</code> gives you</h2>
+      <p>This attribute turns on API-specific conventions so you write less boilerplate:</p>
+      <ul>
+        <li><strong>Automatic 400</strong> on invalid model state — no need for <code>if (!ModelState.IsValid)</code>.</li>
+        <li><strong>Binding source inference</strong> — complex types bind from the body, simple types from the route/query automatically.</li>
+        <li><strong>Attribute routing required</strong> — makes routes explicit and predictable.</li>
+        <li><strong>ProblemDetails</strong> error responses (RFC 7807/9457) for a consistent error shape.</li>
+      </ul>
+
+      <h2>Action methods &amp; verb attributes</h2>
+      <p>Each public method is an <strong>action</strong>. Map it to an HTTP verb with <code>[HttpGet]</code>, <code>[HttpPost]</code>, <code>[HttpPut]</code>, <code>[HttpPatch]</code>, <code>[HttpDelete]</code>. Optional route templates (e.g. <code>[HttpGet("{id:int}")]</code>) append to the controller route.</p>
+
+      <h2>Conventions &amp; tips</h2>
+      <ul>
+        <li>Name controllers <code>&lt;Resource&gt;Controller</code>; the <code>[controller]</code> token uses the prefix (<code>Products</code>).</li>
+        <li>Keep controllers <strong>thin</strong> — delegate real work to services. (See <a href="models-services.html">Models &amp; Services</a>.)</li>
+        <li>Accept and return <strong>DTOs</strong>, not EF entities, to decouple your API contract from the database.</li>
+        <li>Prefer <code>ActionResult&lt;T&gt;</code> — it documents the success type <em>and</em> allows status-code results.</li>
+        <li>Use <code>async</code> actions returning <code>Task&lt;ActionResult&lt;T&gt;&gt;</code> for I/O-bound work.</li>
+      </ul>
+      <div class="callout tip">
+        <span class="c-title">Next</span>
+        Return types (<code>IActionResult</code>, <code>ActionResult&lt;T&gt;</code>) are covered in depth in <a href="action-return-types.html">Action Return Types</a>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

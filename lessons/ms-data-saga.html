@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Management & the Saga Pattern — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-data-saga">
+  <main class="main">
+    <div class="content">
+      <h1>Data Management &amp; the Saga Pattern</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Consistency across services without distributed transactions.</div>
+
+      <h2>The problem: database per service</h2>
+      <p>Each service owns its data, so a single business operation (place order → reserve stock → charge payment → notify) spans multiple databases. You <strong>can't</strong> use one ACID transaction across them. You need a different consistency model.</p>
+
+      <h2>Data management strategies</h2>
+      <ul>
+        <li><strong>Database per service</strong> — the baseline; no cross-service joins.</li>
+        <li><strong>API composition</strong> — a caller queries several services and joins in memory (read side).</li>
+        <li><strong>CQRS + read models</strong> — maintain a denormalized read store updated via events.</li>
+        <li><strong>Event-driven / eventual consistency</strong> — services publish events; others react and converge.</li>
+        <li><strong>Saga</strong> — coordinate a multi-service write as a sequence of local transactions + compensations.</li>
+      </ul>
+
+      <h2>What is a Saga?</h2>
+      <p>A <strong>Saga</strong> breaks a distributed transaction into a series of <strong>local</strong> transactions. Each step publishes an event that triggers the next. If a step fails, the saga runs <strong>compensating actions</strong> to undo the prior steps — achieving eventual consistency without a two-phase commit.</p>
+
+      <h3>Two styles</h3>
+      <table>
+        <thead><tr><th></th><th>Choreography</th><th>Orchestration</th></tr></thead>
+        <tbody>
+          <tr><td>Control</td><td>Decentralized — each service reacts to events</td><td>Central orchestrator directs each step</td></tr>
+          <tr><td>Coupling</td><td>Looser, but flow is implicit</td><td>Explicit flow, easier to reason about</td></tr>
+          <tr><td>Best for</td><td>Few steps</td><td>Complex, multi-step workflows</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Orchestrated saga — place order</h2>
+      <pre><code class="language-bash">OrchestratorService
+  1. OrderService:    create order (Pending)        -&gt; OrderCreated
+  2. ProductService:  reserve stock                 -&gt; StockReserved | StockRejected
+  3. PaymentService:  charge payment                -&gt; PaymentCompleted | PaymentFailed
+  4. OrderService:    mark Confirmed                 -&gt; OrderConfirmed
+  5. NotificationService: send confirmation
+
+  On failure at any step -&gt; run compensations in reverse:
+    refund payment -&gt; release stock -&gt; cancel order</code></pre>
+
+      <h2>Shared messaging contracts</h2>
+      <p>Define events in a shared "contracts" library all services reference, so message shapes stay consistent:</p>
+      <pre><code class="language-csharp">// Shop.Contracts
+public record OrderCreated(Guid OrderId, Guid CustomerId, List&lt;OrderLine&gt; Lines);
+public record StockReserved(Guid OrderId);
+public record StockRejected(Guid OrderId, string Reason);
+public record PaymentCompleted(Guid OrderId, decimal Amount);
+public record PaymentFailed(Guid OrderId, string Reason);
+public record OrderConfirmed(Guid OrderId);
+public record OrderCancelled(Guid OrderId, string Reason);</code></pre>
+
+      <h2>Orchestrator sketch</h2>
+      <pre><code class="language-csharp">public class OrderSaga
+{
+    // reacts to each event and decides the next command/compensation
+    public async Task On(StockReserved e) =&gt; await _bus.Send(new ChargePayment(e.OrderId));
+    public async Task On(StockRejected e) =&gt; await _bus.Send(new CancelOrder(e.OrderId, e.Reason));
+
+    public async Task On(PaymentCompleted e) =&gt; await _bus.Send(new ConfirmOrder(e.OrderId));
+    public async Task On(PaymentFailed e)
+    {
+        await _bus.Send(new ReleaseStock(e.OrderId));     // compensate step 2
+        await _bus.Send(new CancelOrder(e.OrderId, e.Reason));
+    }
+}</code></pre>
+
+      <h2>Make it reliable: the Outbox pattern</h2>
+      <p>Writing to your DB and publishing an event must not drift apart. The <strong>Transactional Outbox</strong> writes the event into an <code>Outbox</code> table <em>in the same DB transaction</em> as the state change; a background dispatcher then publishes it to the broker. This guarantees "saved ⇒ eventually published."</p>
+
+      <div class="callout tip">
+        <span class="c-title">Use a library</span>
+        <strong>MassTransit</strong> provides first-class saga state machines, the outbox, retries, and scheduling over RabbitMQ/Azure Service Bus — far safer than hand-rolling. Reserve manual implementations for learning or very simple flows.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

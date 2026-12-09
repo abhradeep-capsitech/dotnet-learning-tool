@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Environment Setup — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="environment-setup">
+  <main class="main">
+    <div class="content">
+      <h1>Environment Setup</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The toolchain, in one checklist.</div>
+
+      <h2>Install</h2>
+      <ul>
+        <li><strong><a href="https://dotnet.microsoft.com/download" target="_blank" rel="noopener">.NET 10 SDK</a></strong> (LTS) — gives you the <code>dotnet</code> CLI, compilers, runtime.</li>
+        <li><strong>Editor:</strong> Visual Studio 2022 (<em>ASP.NET and web development</em> workload) on Windows, or <strong>VS Code + C# Dev Kit</strong> cross-platform.</li>
+        <li><strong>Database:</strong> SQL Server 2022 (Developer/Express) + SSMS — or run it in Docker (below). On macOS/Linux use Azure Data Studio.</li>
+        <li><strong>API client:</strong> Postman, the built-in <code>.http</code> file, or the Scalar/Swagger dev UI.</li>
+      </ul>
+
+      <h2>Verify</h2>
+      <pre><code class="language-bash">dotnet --version         # 10.0.x
+dotnet --list-sdks
+dotnet dev-certs https --trust   # trust the local HTTPS dev cert (run once)</code></pre>
+
+      <h2>SQL Server in Docker (cross-platform)</h2>
+      <pre><code class="language-bash">docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=Your_strong_Pass1" \
+  -p 1433:1433 -d mcr.microsoft.com/mssql/server:2022-latest</code></pre>
+
+      <h2>Smoke test</h2>
+      <pre><code class="language-bash">dotnet new webapi --use-controllers -o HelloApi
+cd HelloApi && dotnet run
+# in another terminal:
+curl http://localhost:5000/weatherforecast</code></pre>
+      <p>JSON back ⇒ you're ready. Next: what a Web API is and the HTTP it's built on.</p>
+
+      <div class="callout tip">
+        <span class="c-title">Notes</span>
+        Multiple SDKs coexist; the project's <code>TargetFramework</code> (<code>net10.0</code>) selects the runtime. Everything here also works on <strong>.NET 11</strong>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

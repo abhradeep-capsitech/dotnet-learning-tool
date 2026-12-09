@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Building a Microservice (Layered) — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-building-service">
+  <main class="main">
+    <div class="content">
+      <h1>Building a Microservice (Layered)</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> A User service across Domain → Infrastructure → Application → API.</div>
+
+      <p>We'll implement one service end-to-end using Clean Architecture, so the pattern is reusable for every other service.</p>
+
+      <h2>1. Domain layer</h2>
+      <pre><code class="language-csharp">// UserService.Domain
+public class User
+{
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public string Email { get; private set; }
+    public string DisplayName { get; private set; }
+
+    public User(string email, string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(email)) throw new DomainException("Email required.");
+        Email = email; DisplayName = displayName;
+    }
+    public void Rename(string name) =&gt; DisplayName = name;
+}
+
+public interface IUserRepository
+{
+    Task&lt;User?&gt; GetAsync(Guid id, CancellationToken ct);
+    Task AddAsync(User user, CancellationToken ct);
+    Task&lt;bool&gt; EmailExistsAsync(string email, CancellationToken ct);
+}</code></pre>
+
+      <h2>2. Application layer</h2>
+      <p>Use cases orchestrate the domain. Here with a lightweight CQRS-style handler and a DTO.</p>
+      <pre><code class="language-csharp">// UserService.Application
+public record CreateUserCommand(string Email, string DisplayName);
+public record UserDto(Guid Id, string Email, string DisplayName);
+
+public class CreateUserHandler(IUserRepository repo, IUnitOfWork uow)
+{
+    public async Task&lt;UserDto&gt; HandleAsync(CreateUserCommand cmd, CancellationToken ct)
+    {
+        if (await repo.EmailExistsAsync(cmd.Email, ct))
+            throw new ConflictException("Email already registered.");
+
+        var user = new User(cmd.Email, cmd.DisplayName);
+        await repo.AddAsync(user, ct);
+        await uow.SaveChangesAsync(ct);
+        return new UserDto(user.Id, user.Email, user.DisplayName);
+    }
+}</code></pre>
+
+      <h2>3. Infrastructure layer</h2>
+      <pre><code class="language-csharp">// UserService.Infrastructure
+public class UserDbContext(DbContextOptions&lt;UserDbContext&gt; o) : DbContext(o)
+{
+    public DbSet&lt;User&gt; Users =&gt; Set&lt;User&gt;();
+}
+
+public class UserRepository(UserDbContext db) : IUserRepository
+{
+    public Task&lt;User?&gt; GetAsync(Guid id, CancellationToken ct) =&gt;
+        db.Users.FirstOrDefaultAsync(u =&gt; u.Id == id, ct);
+    public async Task AddAsync(User user, CancellationToken ct) =&gt;
+        await db.Users.AddAsync(user, ct);
+    public Task&lt;bool&gt; EmailExistsAsync(string email, CancellationToken ct) =&gt;
+        db.Users.AnyAsync(u =&gt; u.Email == email, ct);
+}</code></pre>
+
+      <h2>4. API layer (composition root)</h2>
+      <pre><code class="language-csharp">// UserService.Api / Program.cs
+builder.Services.AddDbContext&lt;UserDbContext&gt;(o =&gt; o.UseSqlServer(cs));
+builder.Services.AddScoped&lt;IUserRepository, UserRepository&gt;();
+builder.Services.AddScoped&lt;IUnitOfWork, UnitOfWork&gt;();
+builder.Services.AddScoped&lt;CreateUserHandler&gt;();
+
+// Controller
+[ApiController]
+[Route("api/users")]
+public class UsersController(CreateUserHandler createUser) : ControllerBase
+{
+    [HttpPost]
+    public async Task&lt;ActionResult&lt;UserDto&gt;&gt; Create(CreateUserCommand cmd, CancellationToken ct)
+    {
+        var dto = await createUser.HandleAsync(cmd, ct);
+        return CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto);
+    }
+
+    [HttpGet("{id:guid}")]
+    public Task&lt;ActionResult&lt;UserDto&gt;&gt; GetById(Guid id, CancellationToken ct) =&gt; /* ... */;
+}</code></pre>
+
+      <h2>Why this shape pays off</h2>
+      <ul>
+        <li><strong>Testable</strong> — the Application layer is pure logic; mock <code>IUserRepository</code> to unit-test handlers.</li>
+        <li><strong>Swappable infrastructure</strong> — change EF Core to Dapper without touching domain/application.</li>
+        <li><strong>Consistent</strong> — every microservice follows the same four-layer template.</li>
+      </ul>
+      <div class="callout tip">
+        <span class="c-title">Scale the pattern</span>
+        For heavier domains, add MediatR for in-process messaging, FluentValidation per command, and domain events raised from aggregates and dispatched on <code>SaveChanges</code>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

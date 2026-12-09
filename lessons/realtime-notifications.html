@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-Time Notification Service — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="realtime-notifications">
+  <main class="main">
+    <div class="content">
+      <h1>Project: Real-Time Notification Service</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Stateful, push-based, horizontally scaled: SignalR + Redis backplane.</div>
+
+      <p>A notification service pushes events to connected clients in real time (in-app bells, live feeds, presence). The hard parts aren't CRUD — they're <strong>connection state</strong>, <strong>targeted fan-out</strong>, and <strong>scaling across many instances</strong> while a user's socket lives on exactly one of them.</p>
+
+      <h2>Why SignalR</h2>
+      <p>SignalR abstracts the transport (<strong>WebSockets</strong>, falling back to Server-Sent Events / long polling), handles reconnection, and gives a clean hub API. It's the right tool for server→client push in .NET.</p>
+
+      <h2>The hub</h2>
+      <pre><code class="language-csharp">[Authorize]
+public class NotificationHub : Hub
+{
+    // SignalR auto-creates a group per authenticated user id (Hub.Groups),
+    // but a user may have many connections (tabs, devices).
+    public override async Task OnConnectedAsync()
+    {
+        var userId = Context.UserIdentifier!;            // from the JWT 'sub'
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId}");
+        await base.OnConnectedAsync();
+    }
+}</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddSignalR()
+    .AddStackExchangeRedis(redisConnString);             // the backplane (see below)
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =&gt;
+    {
+        o.TokenValidationParameters = /* ... */;
+        // SignalR sends the token via query string on the WebSocket handshake:
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = ctx =&gt;
+            {
+                var token = ctx.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token) &&
+                    ctx.HttpContext.Request.Path.StartsWithSegments("/hubs/notify"))
+                    ctx.Token = token;
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+app.MapHub&lt;NotificationHub&gt;("/hubs/notify");</code></pre>
+
+      <h2>The scale-out problem</h2>
+      <p>With 3 app instances behind a load balancer, user A's socket may be on instance 1 while the code that wants to notify A runs on instance 3. Instance 3 has no direct connection to A.</p>
+      <pre><code class="language-bash">  Instance 1   Instance 2   Instance 3
+     |  A         | B          |  (produces event for A)
+     +------------+------------+----- Redis backplane (pub/sub) -----+
+  Instance 3 publishes "notify user:A" -&gt; Redis fans out to all
+  instances -&gt; instance 1 (which holds A's socket) delivers it.</code></pre>
+      <p>The <strong>Redis backplane</strong> solves this: when any instance sends to a group/user, SignalR publishes it over Redis pub/sub and every instance delivers to the connections it owns. Alternatives: Azure SignalR Service (fully managed, offloads connections entirely).</p>
+
+      <h2>Sending notifications</h2>
+      <pre><code class="language-csharp">public class Notifier(IHubContext&lt;NotificationHub&gt; hub)   // inject from anywhere
+{
+    public Task ToUserAsync(string userId, Notification n) =&gt;
+        hub.Clients.Group($"user:{userId}").SendAsync("notify", n);
+
+    public Task BroadcastAsync(Notification n) =&gt;
+        hub.Clients.All.SendAsync("notify", n);
+}</code></pre>
+      <p>Note we target the <code>user:{id}</code> group — so <em>all</em> of that user's devices/tabs get it, regardless of which instance each is on.</p>
+
+      <h2>Decoupling producers via a bus</h2>
+      <p>Other services shouldn't call the hub directly. Publish domain events to a broker; a consumer in the notification service turns them into pushes (and persists them).</p>
+      <pre><code class="language-csharp">// consumer of "OrderShipped" etc.
+public async Task Handle(OrderShipped e)
+{
+    var n = new Notification(Guid.NewGuid(), e.UserId, "Your order shipped", DateTime.UtcNow);
+    await _store.SaveAsync(n);              // persist for offline users + history
+    await _notifier.ToUserAsync(e.UserId, n);
+}</code></pre>
+
+      <h2>Offline users &amp; delivery guarantees</h2>
+      <ul>
+        <li><strong>Persist first, push second.</strong> Store every notification; the live push is best-effort.</li>
+        <li><strong>On (re)connect</strong>, the client fetches unread via a REST endpoint (<code>GET /notifications?unread=true</code>) — this covers anything missed while offline.</li>
+        <li><strong>Acks</strong> — client marks items read (<code>POST /notifications/{id}/read</code>).</li>
+        <li>SignalR is <em>at-most-once</em> for live delivery; the persisted store provides the durability.</li>
+      </ul>
+
+      <h2>Presence tracking</h2>
+      <pre><code class="language-csharp">// track connection counts per user in Redis (handles multi-tab + multi-instance)
+public override async Task OnConnectedAsync()
+{
+    await _redis.StringIncrementAsync($"presence:{UserId}");
+    await base.OnConnectedAsync();
+}
+public override async Task OnDisconnectedAsync(Exception? ex)
+{
+    var remaining = await _redis.StringDecrementAsync($"presence:{UserId}");
+    if (remaining &lt;= 0) await _redis.KeyDeleteAsync($"presence:{UserId}"); // now offline
+    await base.OnDisconnectedAsync(ex);
+}</code></pre>
+
+      <h2>Client (TypeScript) sketch</h2>
+      <pre><code class="language-bash">const conn = new signalR.HubConnectionBuilder()
+  .withUrl("/hubs/notify", { accessTokenFactory: () =&gt; token })
+  .withAutomaticReconnect()
+  .build();
+conn.on("notify", n =&gt; showToast(n));
+await conn.start();</code></pre>
+
+      <h2>Senior-level talking points</h2>
+      <ul>
+        <li>Connections are <strong>stateful and sticky</strong> to one instance — the backplane (Redis/Azure SignalR) is what makes horizontal scale work.</li>
+        <li>Target the <strong>user</strong>, not the connection — users have many sockets.</li>
+        <li><strong>Persist then push</strong> so offline users and reconnects don't lose notifications; live delivery is best-effort.</li>
+        <li>Decouple producers with a message bus so the notification service can be scaled and deployed independently.</li>
+        <li>Mind <strong>backpressure</strong>: cap per-connection send buffers and drop/batch for slow clients so one laggard can't exhaust memory.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

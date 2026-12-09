@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Logging — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="logging">
+  <main class="main">
+    <div class="content">
+      <h1>Logging</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Built-in logging, Serilog, and NLog.</div>
+
+      <h2>Built-in logging</h2>
+      <p>ASP.NET Core ships with a logging abstraction (<code>ILogger&lt;T&gt;</code>) configured out of the box. Inject it anywhere:</p>
+      <pre><code class="language-csharp">public class ProductsController(ILogger&lt;ProductsController&gt; logger) : ControllerBase
+{
+    [HttpGet("{id:int}")]
+    public IActionResult Get(int id)
+    {
+        logger.LogInformation("Fetching product {ProductId}", id);  // structured
+        return Ok();
+    }
+}</code></pre>
+      <div class="callout">
+        <span class="c-title">Use structured logging</span>
+        Pass values as named placeholders (<code>{ProductId}</code>), not string interpolation. Providers can then index and query them. Never log secrets or PII.
+      </div>
+
+      <h2>Log levels</h2>
+      <table>
+        <thead><tr><th>Level</th><th>Use for</th></tr></thead>
+        <tbody>
+          <tr><td><code>Trace</code>/<code>Debug</code></td><td>Diagnostics (dev only)</td></tr>
+          <tr><td><code>Information</code></td><td>Normal flow (requests, startup)</td></tr>
+          <tr><td><code>Warning</code></td><td>Unexpected but handled</td></tr>
+          <tr><td><code>Error</code></td><td>A failed operation</td></tr>
+          <tr><td><code>Critical</code></td><td>App/host-level failure</td></tr>
+        </tbody>
+      </table>
+      <pre><code class="language-json">// appsettings.json
+"Logging": {
+  "LogLevel": {
+    "Default": "Information",
+    "Microsoft.AspNetCore": "Warning",
+    "Microsoft.EntityFrameworkCore.Database.Command": "Warning"
+  }
+}</code></pre>
+      <p>Default providers include Console, Debug, EventSource, and EventLog (Windows).</p>
+
+      <h2>Serilog (structured, popular)</h2>
+      <p>Serilog excels at structured logging and rich <em>sinks</em> (file, DB, Seq, Elasticsearch).</p>
+      <pre><code class="language-bash">dotnet add package Serilog.AspNetCore
+dotnet add package Serilog.Sinks.File</code></pre>
+      <pre><code class="language-csharp">builder.Host.UseSerilog((ctx, cfg) =&gt; cfg
+    .ReadFrom.Configuration(ctx.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.File("logs/log-.txt", rollingInterval: RollingInterval.Day));
+
+var app = builder.Build();
+app.UseSerilogRequestLogging();   // concise per-request logs</code></pre>
+      <p>Point a sink at <strong>Elasticsearch</strong> and visualize in <strong>Kibana</strong> for a full centralized logging stack (ELK) — ship structured events, then search/aggregate them.</p>
+
+      <h2>NLog</h2>
+      <p>A mature alternative configured via <code>nlog.config</code>, with targets for files, databases, and more.</p>
+      <pre><code class="language-bash">dotnet add package NLog.Web.AspNetCore</code></pre>
+      <pre><code class="language-csharp">builder.Logging.ClearProviders();
+builder.Host.UseNLog();</code></pre>
+      <p>A database target (e.g. SQL Server) lets you write logs straight to a table with configured columns and a parameterized INSERT.</p>
+
+      <h2>Serilog vs NLog</h2>
+      <table>
+        <thead><tr><th></th><th>Serilog</th><th>NLog</th></tr></thead>
+        <tbody>
+          <tr><td>Philosophy</td><td>Structured-first</td><td>Flexible targets, template-first</td></tr>
+          <tr><td>Config</td><td>Code or appsettings</td><td><code>nlog.config</code> (XML) or code</td></tr>
+          <tr><td>Ecosystem</td><td>Huge sink library, Seq integration</td><td>Many targets, long track record</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout tip">
+        <span class="c-title">Recommendation</span>
+        Start with the built-in <code>ILogger</code> everywhere in your code (never depend on a specific library in your classes). Add <strong>Serilog</strong> when you need structured logs and centralized sinks — it's the common modern choice.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

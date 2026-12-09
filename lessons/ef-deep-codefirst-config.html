@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Annotations & Fluent API (In Depth) — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-codefirst-config">
+  <main class="main">
+    <div class="content">
+      <h1>Data Annotations &amp; Fluent API (In Depth)</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> Every common attribute, plus Fluent relationship mapping.</div>
+
+      <h2>Code-First conventions (recap)</h2>
+      <p>EF infers PKs (<code>Id</code>/<code>&lt;Type&gt;Id</code>), FKs, table names (from <code>DbSet</code>), and nullability from the type. Annotations and the Fluent API override these.</p>
+
+      <h2>Data annotation attributes — the full set</h2>
+      <table>
+        <thead><tr><th>Attribute</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>[Table("Name", Schema="dbo")]</code></td><td>Map to a specific table/schema</td></tr>
+          <tr><td><code>[Column("Name", TypeName="decimal(18,2)")]</code></td><td>Column name &amp; SQL type</td></tr>
+          <tr><td><code>[Key]</code></td><td>Primary key</td></tr>
+          <tr><td><code>[ForeignKey("NavProp")]</code></td><td>Designate the FK</td></tr>
+          <tr><td><code>[InverseProperty]</code></td><td>Disambiguate multiple relationships between two types</td></tr>
+          <tr><td><code>[NotMapped]</code></td><td>Exclude from the schema</td></tr>
+          <tr><td><code>[Required]</code></td><td>NOT NULL</td></tr>
+          <tr><td><code>[MaxLength(n)]</code> / <code>[StringLength(n)]</code></td><td>Max column length</td></tr>
+          <tr><td><code>[DatabaseGenerated(...)]</code></td><td>Identity / Computed / None</td></tr>
+          <tr><td><code>[Timestamp]</code></td><td>rowversion column for concurrency</td></tr>
+          <tr><td><code>[ConcurrencyCheck]</code></td><td>Include property in optimistic-concurrency check</td></tr>
+          <tr><td><code>[Index]</code> (EF Core: on entity)</td><td>Create an index</td></tr>
+        </tbody>
+      </table>
+      <pre><code class="language-csharp">[Table("Students", Schema = "dbo")]
+[Index(nameof(Email), IsUnique = true)]
+public class Student
+{
+    [Key] public int Id { get; set; }
+
+    [Required, StringLength(100)]
+    public string Name { get; set; } = "";
+
+    [Column(TypeName = "varchar(150)")]
+    public string Email { get; set; } = "";
+
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+    public DateTime CreatedUtc { get; set; }
+
+    [Timestamp] public byte[] RowVersion { get; set; } = default!;
+
+    [NotMapped] public string Display =&gt; $"{Name} &lt;{Email}&gt;";
+
+    public int GradeId { get; set; }
+    [ForeignKey(nameof(GradeId))] public Grade Grade { get; set; } = null!;
+}</code></pre>
+
+      <h2>Fluent API — configuration</h2>
+      <p>The Fluent API (in <code>OnModelCreating</code>) is the most capable and overrides annotations.</p>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Student&gt;(e =&gt;
+{
+    e.ToTable("Students");
+    e.HasKey(s =&gt; s.Id);
+    e.Property(s =&gt; s.Name).IsRequired().HasMaxLength(100);
+    e.Property(s =&gt; s.Email).HasColumnType("varchar(150)");
+    e.HasIndex(s =&gt; s.Email).IsUnique();
+    e.Property(s =&gt; s.RowVersion).IsRowVersion();
+});</code></pre>
+
+      <h2>Relationships with the Fluent API</h2>
+
+      <h3>One-to-One</h3>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Student&gt;()
+    .HasOne(s =&gt; s.Profile)
+    .WithOne(p =&gt; p.Student)
+    .HasForeignKey&lt;StudentProfile&gt;(p =&gt; p.StudentId);</code></pre>
+
+      <h3>One-to-Many</h3>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Grade&gt;()
+    .HasMany(g =&gt; g.Students)
+    .WithOne(s =&gt; s.Grade)
+    .HasForeignKey(s =&gt; s.GradeId)
+    .OnDelete(DeleteBehavior.Restrict);</code></pre>
+
+      <h3>Many-to-Many</h3>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Student&gt;()
+    .HasMany(s =&gt; s.Courses)
+    .WithMany(c =&gt; c.Students)
+    .UsingEntity&lt;Enrollment&gt;(                         // explicit join entity (extra columns)
+        j =&gt; j.HasOne(e =&gt; e.Course).WithMany().HasForeignKey(e =&gt; e.CourseId),
+        j =&gt; j.HasOne(e =&gt; e.Student).WithMany().HasForeignKey(e =&gt; e.StudentId));</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Keep configuration organized</span>
+        Move each entity's Fluent config into an <code>IEntityTypeConfiguration&lt;T&gt;</code> class and call <code>modelBuilder.ApplyConfigurationsFromAssembly(...)</code>. Many teams go Fluent-only to keep entities free of persistence attributes.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

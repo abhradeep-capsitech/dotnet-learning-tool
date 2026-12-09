@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Validation with Data Annotations — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="data-annotation-validation">
+  <main class="main">
+    <div class="content">
+      <h1>Validation with Data Annotations</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Declaratively validating incoming models.</div>
+
+      <p><strong>Validation</strong> ensures incoming data meets your rules before your logic runs. The built-in approach uses <strong>Data Annotations</strong> — attributes from <code>System.ComponentModel.DataAnnotations</code> — applied to model properties.</p>
+
+      <h2>Common attributes</h2>
+      <pre><code class="language-csharp">public class CreateProductDto
+{
+    [Required(ErrorMessage = "Name is required.")]
+    [StringLength(100, MinimumLength = 2)]
+    public string Name { get; set; } = string.Empty;
+
+    [Range(0.01, 100000)]
+    public decimal Price { get; set; }
+
+    [EmailAddress]
+    public string? ContactEmail { get; set; }
+
+    [RegularExpression(@"^[A-Z]{3}\d{4}$", ErrorMessage = "Format: ABC1234")]
+    public string Sku { get; set; } = string.Empty;
+
+    [Range(1, int.MaxValue)]
+    public int CategoryId { get; set; }
+
+    [Url] public string? ProductUrl { get; set; }
+}</code></pre>
+      <table>
+        <thead><tr><th>Attribute</th><th>Checks</th></tr></thead>
+        <tbody>
+          <tr><td><code>[Required]</code></td><td>Value is present</td></tr>
+          <tr><td><code>[StringLength]</code> / <code>[MinLength]</code> / <code>[MaxLength]</code></td><td>String/collection length</td></tr>
+          <tr><td><code>[Range]</code></td><td>Numeric/date bounds</td></tr>
+          <tr><td><code>[EmailAddress]</code>, <code>[Url]</code>, <code>[Phone]</code>, <code>[CreditCard]</code></td><td>Format</td></tr>
+          <tr><td><code>[RegularExpression]</code></td><td>Custom pattern</td></tr>
+          <tr><td><code>[Compare]</code></td><td>Two properties match (e.g. password confirm)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Automatic 400 with [ApiController]</h2>
+      <p>You don't write any checking code. With <code>[ApiController]</code>, a failing model automatically short-circuits with <strong>400 Bad Request</strong> and a <code>ValidationProblemDetails</code> body:</p>
+      <pre><code class="language-json">{
+  "type": "...rfc9110...",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "Name": [ "Name is required." ],
+    "Price": [ "The field Price must be between 0.01 and 100000." ]
+  }
+}</code></pre>
+
+      <h2>Checking manually (without [ApiController])</h2>
+      <pre><code class="language-csharp">[HttpPost]
+public IActionResult Create(CreateProductDto dto)
+{
+    if (!ModelState.IsValid)
+        return ValidationProblem(ModelState);
+    // ...
+    return Ok();
+}</code></pre>
+
+      <h2>Custom validation attribute</h2>
+      <pre><code class="language-csharp">public class NotInPastAttribute : ValidationAttribute
+{
+    protected override ValidationResult? IsValid(object? value, ValidationContext ctx)
+    {
+        if (value is DateTime dt && dt.Date &lt; DateTime.UtcNow.Date)
+            return new ValidationResult("Date cannot be in the past.");
+        return ValidationResult.Success;
+    }
+}
+
+public class BookingDto
+{
+    [NotInPast] public DateTime CheckIn { get; set; }
+}</code></pre>
+
+      <h2>Cross-property validation with <code>IValidatableObject</code></h2>
+      <pre><code class="language-csharp">public class DateRangeDto : IValidatableObject
+{
+    public DateTime Start { get; set; }
+    public DateTime End { get; set; }
+
+    public IEnumerable&lt;ValidationResult&gt; Validate(ValidationContext ctx)
+    {
+        if (End &lt;= Start)
+            yield return new ValidationResult("End must be after Start.",
+                new[] { nameof(End) });
+    }
+}</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Data Annotations vs FluentValidation</span>
+        Data Annotations are perfect for simple, declarative rules. For complex, conditional, or reusable rules — and to keep validation out of your models — reach for <a href="fluent-validation.html">FluentValidation</a>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

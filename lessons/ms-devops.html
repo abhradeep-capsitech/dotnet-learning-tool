@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Git, GitHub & CI/CD — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-devops">
+  <main class="main">
+    <div class="content">
+      <h1>Git, GitHub &amp; CI/CD with GitHub Actions</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Shipping services automatically &amp; safely.</div>
+
+      <h2>Git essentials</h2>
+      <pre><code class="language-bash">git init
+git add .
+git commit -m "feat: initial user service"
+git branch feature/user-api            # branch per feature
+git switch feature/user-api
+git merge feature/user-api             # integrate (resolve conflicts if any)
+git log --oneline --graph              # history
+git revert &lt;sha&gt;                        # safe undo (new commit)
+git reset --hard &lt;sha&gt;                  # destructive rewind (local only)</code></pre>
+      <table>
+        <thead><tr><th>Concept</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Commit</td><td>A snapshot of staged changes</td></tr>
+          <tr><td>Branch</td><td>An independent line of work</td></tr>
+          <tr><td>Merge / Rebase</td><td>Combine branches</td></tr>
+          <tr><td>Revert vs Reset</td><td>Revert = new undo commit (safe); Reset = move the branch pointer (rewrites history)</td></tr>
+          <tr><td>Remote</td><td>A shared repo (GitHub)</td></tr>
+        </tbody>
+      </table>
+      <div class="callout tip">
+        <span class="c-title">Commit hygiene</span>
+        Small, focused commits with Conventional-Commit messages (<code>feat:</code>, <code>fix:</code>, <code>chore:</code>). Branch per feature; open a PR; review before merge to main.
+      </div>
+
+      <h2>What is CI/CD?</h2>
+      <ul>
+        <li><strong>CI (Continuous Integration)</strong> — every push builds and tests automatically, catching breakage early.</li>
+        <li><strong>CD (Continuous Delivery/Deployment)</strong> — passing builds are automatically packaged and deployed.</li>
+      </ul>
+
+      <h2>CI pipeline — GitHub Actions</h2>
+      <pre><code class="language-bash"># .github/workflows/ci.yml
+name: CI
+on:
+  push: { branches: [ main ] }
+  pull_request: { branches: [ main ] }
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release --verbosity normal</code></pre>
+
+      <h2>Managing secrets</h2>
+      <ul>
+        <li>Store secrets in <strong>GitHub → Settings → Secrets and variables → Actions</strong>.</li>
+        <li>Reference them as <code>${{ secrets.MY_SECRET }}</code> — never commit them.</li>
+        <li>Inject at deploy time as environment variables or into a key vault.</li>
+      </ul>
+
+      <h2>CD — build, containerize, deploy</h2>
+      <pre><code class="language-bash"># .github/workflows/cd.yml (excerpt)
+jobs:
+  deploy:
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - run: dotnet publish src/UserService.Api -c Release -o ./publish
+      # Option 1: container image
+      - run: dotnet publish src/UserService.Api -c Release /t:PublishContainer
+      # Option 2: deploy to IIS / cloud using an action or CLI with secrets
+      - name: Deploy
+        run: echo "deploy using ${{ secrets.DEPLOY_TOKEN }}"</code></pre>
+      <p>.NET's built-in <strong>container publishing</strong> (<code>/t:PublishContainer</code>) builds an image without a Dockerfile — handy for pushing each microservice to a registry, then rolling out via Kubernetes or a cloud service.</p>
+
+      <h2>A pragmatic pipeline for microservices</h2>
+      <ol>
+        <li>PR → run CI (build + unit + integration tests) on each affected service.</li>
+        <li>Merge to main → build container images, tag with the commit SHA.</li>
+        <li>Push images to a registry (GHCR, ACR, ECR).</li>
+        <li>Deploy to staging automatically; promote to production on approval.</li>
+        <li>Run smoke tests &amp; watch metrics/traces post-deploy.</li>
+      </ol>
+
+      <div class="callout tip">
+        <span class="c-title">Independent pipelines</span>
+        Each microservice should build, test, and deploy on its own pipeline so teams ship independently. Use path filters so a change to one service doesn't rebuild everything.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

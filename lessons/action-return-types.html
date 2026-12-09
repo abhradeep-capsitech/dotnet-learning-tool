@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Action Return Types & [ApiController] — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="action-return-types">
+  <main class="main">
+    <div class="content">
+      <h1>Action Return Types &amp; <code>[ApiController]</code></h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> What your actions should return, and why.</div>
+
+      <h2>The three return styles</h2>
+
+      <h3>1. A specific type / <code>IEnumerable&lt;T&gt;</code></h3>
+      <p>Return the data directly. Simple, but you can't easily return different status codes.</p>
+      <pre><code class="language-csharp">[HttpGet]
+public IEnumerable&lt;Product&gt; GetAll() =&gt; _service.GetAll();   // always 200</code></pre>
+
+      <h3>2. <code>IActionResult</code></h3>
+      <p>Return <em>any</em> HTTP result via helper methods. Flexible for status codes, but the success body type isn't declared.</p>
+      <pre><code class="language-csharp">[HttpGet("{id:int}")]
+public IActionResult GetById(int id)
+{
+    var p = _service.Find(id);
+    if (p is null) return NotFound();
+    return Ok(p);
+}</code></pre>
+
+      <h3>3. <code>ActionResult&lt;T&gt;</code> (recommended)</h3>
+      <p>Best of both: declares the success type (great for OpenAPI) <em>and</em> allows status-code results.</p>
+      <pre><code class="language-csharp">[HttpGet("{id:int}")]
+public ActionResult&lt;Product&gt; GetById(int id)
+{
+    var p = _service.Find(id);
+    return p is null ? NotFound() : p;   // implicit 200 with the product
+}</code></pre>
+
+      <div class="callout">
+        <span class="c-title">.NET 7+ typed results</span>
+        You can also use <code>Results&lt;Ok&lt;T&gt;, NotFound&gt;</code> (from <code>Microsoft.AspNetCore.Http.HttpResults</code>) for strongly-typed unions of possible responses — especially handy in Minimal APIs.
+      </div>
+
+      <h2>Common result helpers</h2>
+      <table>
+        <thead><tr><th>Helper</th><th>Status</th><th>Use for</th></tr></thead>
+        <tbody>
+          <tr><td><code>Ok(obj)</code></td><td>200</td><td>Successful read/update with a body</td></tr>
+          <tr><td><code>CreatedAtAction(...)</code></td><td>201</td><td>Resource created (sets <code>Location</code>)</td></tr>
+          <tr><td><code>NoContent()</code></td><td>204</td><td>Success, nothing to return</td></tr>
+          <tr><td><code>BadRequest(err)</code></td><td>400</td><td>Invalid input</td></tr>
+          <tr><td><code>Unauthorized()</code></td><td>401</td><td>Not authenticated</td></tr>
+          <tr><td><code>Forbid()</code></td><td>403</td><td>Authenticated but not allowed</td></tr>
+          <tr><td><code>NotFound()</code></td><td>404</td><td>Resource doesn't exist</td></tr>
+          <tr><td><code>Conflict()</code></td><td>409</td><td>State conflict (e.g. duplicate)</td></tr>
+          <tr><td><code>Problem(...)</code></td><td>any</td><td>RFC-9457 error payload</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Async actions</h2>
+      <pre><code class="language-csharp">[HttpGet("{id:int}")]
+public async Task&lt;ActionResult&lt;Product&gt;&gt; GetById(int id)
+{
+    var p = await _service.FindAsync(id);
+    return p is null ? NotFound() : Ok(p);
+}</code></pre>
+      <p>Use <code>async</code>/<code>await</code> for any I/O (database, HTTP, files) so threads aren't blocked and the API scales.</p>
+
+      <h2>The <code>[ApiController]</code> attribute</h2>
+      <p>Applying <code>[ApiController]</code> opts controllers into API conventions:</p>
+      <ul>
+        <li><strong>Automatic model validation</strong> — invalid <code>ModelState</code> returns <strong>400</strong> with a <code>ValidationProblemDetails</code> body automatically.</li>
+        <li><strong>Binding source inference</strong> — complex params = body, simple = route/query, <code>IFormFile</code> = form.</li>
+        <li><strong>Attribute routing required.</strong></li>
+        <li><strong>ProblemDetails</strong> — error responses follow RFC 9457 for a consistent shape.</li>
+      </ul>
+      <pre><code class="language-json">// automatic 400 body when validation fails
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": { "Name": [ "The Name field is required." ] }
+}</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Guideline</span>
+        Default to <code>ActionResult&lt;T&gt;</code> (or typed <code>Results&lt;...&gt;</code>), return the most specific status code, and let <code>[ApiController]</code> handle validation 400s for you.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

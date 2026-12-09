@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Microservices Foundations — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-foundations">
+  <main class="main">
+    <div class="content">
+      <h1>Foundations: Principles, Clean Architecture &amp; DDD</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The design thinking before you write a single service.</div>
+
+      <h2>Microservices design principles</h2>
+      <ul>
+        <li><strong>Single responsibility / bounded context</strong> — one service per business capability.</li>
+        <li><strong>Autonomy</strong> — independently developed, deployed, and scaled.</li>
+        <li><strong>Database per service</strong> — each owns its data; no shared schema.</li>
+        <li><strong>Decentralized</strong> — teams own services end-to-end; polyglot allowed.</li>
+        <li><strong>Resilience by design</strong> — expect failures; isolate them (timeouts, retries, circuit breakers).</li>
+        <li><strong>Smart endpoints, dumb pipes</strong> — logic in services, simple transport between them.</li>
+        <li><strong>Observability</strong> — logs, metrics, and distributed tracing are first-class.</li>
+      </ul>
+
+      <h2>Clean Architecture</h2>
+      <p>Each service is structured as concentric layers, with dependencies pointing <em>inward</em>. The domain knows nothing about the database or the web.</p>
+      <pre><code class="language-bash">        +------------------------------------------+
+        |              API (Web)                   |  controllers, DI, middleware
+        |   +----------------------------------+   |
+        |   |        Application               |   |  use cases, CQRS handlers, DTOs
+        |   |   +--------------------------+   |   |
+        |   |   |       Domain             |   |   |  entities, value objects, rules
+        |   |   +--------------------------+   |   |
+        |   +----------------------------------+   |
+        |          Infrastructure                  |  EF Core, messaging, external APIs
+        +------------------------------------------+
+   dependencies point inward -&gt; Domain has zero dependencies</code></pre>
+      <table>
+        <thead><tr><th>Layer</th><th>Contains</th><th>Depends on</th></tr></thead>
+        <tbody>
+          <tr><td>Domain</td><td>Entities, value objects, domain events, interfaces</td><td>Nothing</td></tr>
+          <tr><td>Application</td><td>Use cases, CQRS handlers, validation, DTOs</td><td>Domain</td></tr>
+          <tr><td>Infrastructure</td><td>EF Core, repositories, message bus, email</td><td>Application, Domain</td></tr>
+          <tr><td>API</td><td>Controllers/endpoints, DI wiring, auth</td><td>All (composition root)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Domain-Driven Design (DDD) essentials</h2>
+      <ul>
+        <li><strong>Bounded Context</strong> — a boundary where a model and its language are consistent. Often maps 1:1 to a microservice.</li>
+        <li><strong>Ubiquitous Language</strong> — shared terms between devs and domain experts, reflected in code.</li>
+        <li><strong>Entity</strong> — has identity over time (an <code>Order</code>).</li>
+        <li><strong>Value Object</strong> — defined by its values, immutable (a <code>Money</code> or <code>Address</code>).</li>
+        <li><strong>Aggregate</strong> — a cluster of entities with a single root that enforces invariants; external code references only the root.</li>
+        <li><strong>Domain Event</strong> — something that happened in the domain (<code>OrderPlaced</code>), often published to other services.</li>
+      </ul>
+      <pre><code class="language-csharp">public class Order                         // aggregate root
+{
+    private readonly List&lt;OrderItem&gt; _items = new();
+    public IReadOnlyList&lt;OrderItem&gt; Items =&gt; _items;
+    public Money Total =&gt; new(_items.Sum(i =&gt; i.LineTotal.Amount), "USD");
+
+    public void AddItem(ProductId id, Money price, int qty)
+    {
+        if (qty &lt;= 0) throw new DomainException("Quantity must be positive.");
+        _items.Add(new OrderItem(id, price, qty));   // invariant enforced by the root
+    }
+}
+
+public record Money(decimal Amount, string Currency);   // value object</code></pre>
+
+      <h2>Project setup</h2>
+      <pre><code class="language-bash">dotnet new sln -n Shop
+dotnet new classlib -o src/UserService.Domain
+dotnet new classlib -o src/UserService.Application
+dotnet new classlib -o src/UserService.Infrastructure
+dotnet new webapi     -o src/UserService.Api --use-controllers
+# reference inward: Api -&gt; Infrastructure -&gt; Application -&gt; Domain</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Start pragmatic</span>
+        Clean Architecture + DDD shine in complex domains. For a simple service, a thinner structure is fine. Apply the ceremony where the business complexity justifies it — not everywhere.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

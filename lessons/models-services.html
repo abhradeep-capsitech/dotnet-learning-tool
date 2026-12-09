@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Models & Services — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="models-services">
+  <main class="main">
+    <div class="content">
+      <h1>Models &amp; Services</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Where your data shapes and business logic live.</div>
+
+      <h2>Models</h2>
+      <p>A <strong>model</strong> is a plain C# class describing data. In a Web API you'll typically have two kinds:</p>
+      <ul>
+        <li><strong>Entities / domain models</strong> — map to database tables (used by EF Core).</li>
+        <li><strong>DTOs (Data Transfer Objects)</strong> — the exact shape your API accepts and returns.</li>
+      </ul>
+      <pre><code class="language-csharp">// Entity — persisted by EF Core
+public class Product
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public int CategoryId { get; set; }
+    public Category? Category { get; set; }   // navigation property
+}
+
+// DTO — the API contract (no internal fields leaked)
+public record ProductDto(string Name, decimal Price, int CategoryId);
+public record ProductResponse(int Id, string Name, decimal Price, string Category);</code></pre>
+
+      <div class="callout">
+        <span class="c-title">Why separate DTOs from entities?</span>
+        It decouples your public contract from your database. You avoid over-posting attacks, prevent leaking internal fields, and can evolve the schema without breaking clients. Map between them manually or with <a href="automapper.html">AutoMapper</a> / <a href="mapperly.html">Mapperly</a>.
+      </div>
+
+      <h2>Services</h2>
+      <p>A <strong>service</strong> holds business logic, keeping controllers thin. You define an interface and an implementation, then register it in DI so controllers receive it via their constructor.</p>
+      <pre><code class="language-csharp">public interface IProductService
+{
+    IEnumerable&lt;Product&gt; GetAll();
+    Product? Find(int id);
+    Product Add(ProductDto dto);
+    void Update(int id, ProductDto dto);
+    void Remove(int id);
+    bool Exists(int id);
+}
+
+public class ProductService : IProductService
+{
+    private readonly AppDbContext _db;
+    public ProductService(AppDbContext db) =&gt; _db = db;
+
+    public IEnumerable&lt;Product&gt; GetAll() =&gt; _db.Products.ToList();
+    public Product? Find(int id) =&gt; _db.Products.Find(id);
+
+    public Product Add(ProductDto dto)
+    {
+        var product = new Product { Name = dto.Name, Price = dto.Price, CategoryId = dto.CategoryId };
+        _db.Products.Add(product);
+        _db.SaveChanges();
+        return product;
+    }
+    // Update / Remove / Exists ...
+    public bool Exists(int id) =&gt; _db.Products.Any(p =&gt; p.Id == id);
+}</code></pre>
+
+      <h3>Register in DI</h3>
+      <pre><code class="language-csharp">builder.Services.AddScoped&lt;IProductService, ProductService&gt;();</code></pre>
+
+      <h2>A clean layering</h2>
+      <pre><code class="language-bash">Controller   -&gt;  handles HTTP (routing, status codes, validation)
+   |
+Service      -&gt;  business rules / orchestration
+   |
+Repository / DbContext  -&gt;  data access (EF Core)</code></pre>
+      <p>This separation makes each layer independently testable (see <a href="unit-testing.html">Unit Testing</a>) and lets you swap implementations without touching the others. The <a href="repository-pattern.html">Repository Pattern</a> lesson refines the data-access layer further.</p>
+
+      <div class="callout tip">
+        <span class="c-title">Rule of thumb</span>
+        If a controller action contains anything beyond "read input → call a service → return a result," that logic probably belongs in a service.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

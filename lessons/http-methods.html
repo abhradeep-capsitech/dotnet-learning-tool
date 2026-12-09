@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTTP Methods — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="http-methods">
+  <main class="main">
+    <div class="content">
+      <h1>HTTP Methods in ASP.NET Core Web API</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS — with full CRUD.</div>
+
+      <p>Each HTTP verb maps to an intent. A well-designed REST API uses them consistently. Here's a complete CRUD controller demonstrating every verb.</p>
+
+      <h2>GET — read</h2>
+      <pre><code class="language-csharp">[HttpGet]                              // GET api/products
+public async Task&lt;ActionResult&lt;IEnumerable&lt;ProductResponse&gt;&gt;&gt; GetAll()
+    =&gt; Ok(await _service.GetAllAsync());
+
+[HttpGet("{id:int}")]                  // GET api/products/5
+public async Task&lt;ActionResult&lt;ProductResponse&gt;&gt; GetById(int id)
+{
+    var p = await _service.FindAsync(id);
+    return p is null ? NotFound() : Ok(p);
+}</code></pre>
+      <p>Safe and idempotent — never changes state.</p>
+
+      <h2>POST — create</h2>
+      <pre><code class="language-csharp">[HttpPost]                             // POST api/products
+public async Task&lt;ActionResult&lt;ProductResponse&gt;&gt; Create(CreateProductDto dto)
+{
+    var created = await _service.AddAsync(dto);
+    return CreatedAtAction(nameof(GetById), new { id = created.Id }, created); // 201
+}</code></pre>
+      <p>Not idempotent — two POSTs create two resources. Returns <strong>201 Created</strong> with a <code>Location</code> header.</p>
+
+      <h2>PUT — full replace</h2>
+      <pre><code class="language-csharp">[HttpPut("{id:int}")]                  // PUT api/products/5
+public async Task&lt;IActionResult&gt; Update(int id, UpdateProductDto dto)
+{
+    if (!await _service.ExistsAsync(id)) return NotFound();
+    await _service.ReplaceAsync(id, dto);
+    return NoContent();                 // 204
+}</code></pre>
+      <p>Idempotent — replaces the <em>entire</em> resource. The client sends all fields.</p>
+
+      <h2>PATCH — partial update</h2>
+      <p>Updates only the fields provided. Two common styles:</p>
+      <pre><code class="language-csharp">// (a) simple patch DTO with nullable fields
+[HttpPatch("{id:int}")]
+public async Task&lt;IActionResult&gt; Patch(int id, PatchProductDto dto)
+{
+    var p = await _service.FindEntityAsync(id);
+    if (p is null) return NotFound();
+    if (dto.Price is not null) p.Price = dto.Price.Value;
+    if (dto.Name  is not null) p.Name  = dto.Name;
+    await _service.SaveAsync();
+    return NoContent();
+}</code></pre>
+      <p>(b) <strong>JSON Patch</strong> (RFC 6902) via <code>Microsoft.AspNetCore.JsonPatch</code> for operation-based updates (<code>add</code>/<code>replace</code>/<code>remove</code>).</p>
+
+      <h2>DELETE — remove</h2>
+      <pre><code class="language-csharp">[HttpDelete("{id:int}")]               // DELETE api/products/5
+public async Task&lt;IActionResult&gt; Delete(int id)
+{
+    if (!await _service.ExistsAsync(id)) return NotFound();
+    await _service.RemoveAsync(id);
+    return NoContent();                 // 204
+}</code></pre>
+      <p>Idempotent — deleting an already-deleted resource still leaves it gone.</p>
+
+      <h2>HEAD &amp; OPTIONS</h2>
+      <ul>
+        <li><strong>HEAD</strong> — identical to GET but returns headers only (no body). Useful for existence/metadata checks. ASP.NET Core can route HEAD to GET actions.</li>
+        <li><strong>OPTIONS</strong> — reports which methods a resource supports; used automatically by browsers during <a href="cors.html">CORS</a> preflight.</li>
+      </ul>
+      <pre><code class="language-csharp">[HttpHead("{id:int}")]
+public async Task&lt;IActionResult&gt; Head(int id)
+    =&gt; await _service.ExistsAsync(id) ? Ok() : NotFound();</code></pre>
+
+      <h2>Summary</h2>
+      <table>
+        <thead><tr><th>Verb</th><th>CRUD</th><th>Success code</th><th>Idempotent</th></tr></thead>
+        <tbody>
+          <tr><td>GET</td><td>Read</td><td>200</td><td>Yes</td></tr>
+          <tr><td>POST</td><td>Create</td><td>201</td><td>No</td></tr>
+          <tr><td>PUT</td><td>Replace</td><td>200/204</td><td>Yes</td></tr>
+          <tr><td>PATCH</td><td>Partial update</td><td>200/204</td><td>No*</td></tr>
+          <tr><td>DELETE</td><td>Delete</td><td>204</td><td>Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

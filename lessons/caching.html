@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Caching — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="caching">
+  <main class="main">
+    <div class="content">
+      <h1>Caching</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> In-memory, distributed (Redis), and output caching.</div>
+
+      <p>Caching stores expensive-to-produce data so repeat requests are served faster and your database is spared. ASP.NET Core offers several layers.</p>
+
+      <h2>In-memory caching</h2>
+      <p>Fastest; stored in the app's process memory. Great for a single server.</p>
+      <pre><code class="language-csharp">builder.Services.AddMemoryCache();
+
+public class ProductService(IMemoryCache cache, AppDbContext db)
+{
+    public async Task&lt;List&lt;Product&gt;&gt; GetFeaturedAsync()
+    {
+        return (await cache.GetOrCreateAsync("featured", async entry =&gt;
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+            entry.SlidingExpiration = TimeSpan.FromMinutes(2);
+            return await db.Products.Where(p =&gt; p.IsFeatured).ToListAsync();
+        }))!;
+    }
+}</code></pre>
+      <ul>
+        <li><strong>Absolute expiration</strong> — expires at a fixed time.</li>
+        <li><strong>Sliding expiration</strong> — resets each time it's accessed.</li>
+      </ul>
+      <div class="callout warn">
+        <span class="c-title">Not for multi-server</span>
+        In-memory cache is per-instance. Behind a load balancer, each server has its own copy — inconsistent. Use a distributed cache instead.
+      </div>
+
+      <h2>Distributed caching (Redis)</h2>
+      <p>A shared cache all instances read from — essential when scaling out.</p>
+      <pre><code class="language-bash">dotnet add package Microsoft.Extensions.Caching.StackExchangeRedis</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddStackExchangeRedisCache(o =&gt;
+{
+    o.Configuration = builder.Configuration.GetConnectionString("Redis");
+    o.InstanceName = "shop:";
+});
+
+public class CatalogService(IDistributedCache cache)
+{
+    public async Task&lt;Product?&gt; GetAsync(int id)
+    {
+        var key = $"product:{id}";
+        var json = await cache.GetStringAsync(key);
+        if (json is not null) return JsonSerializer.Deserialize&lt;Product&gt;(json);
+
+        var product = /* load from DB */ default(Product);
+        await cache.SetStringAsync(key, JsonSerializer.Serialize(product),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10) });
+        return product;
+    }
+}</code></pre>
+      <p><code>IDistributedCache</code> also has <strong>SQL Server</strong> and <strong>NCache</strong> implementations; NCache adds clustered topologies (mirrored, replicated, partitioned) for high availability.</p>
+
+      <table>
+        <thead><tr><th></th><th>In-Memory</th><th>Distributed</th></tr></thead>
+        <tbody>
+          <tr><td>Speed</td><td>Fastest</td><td>Fast (network hop)</td></tr>
+          <tr><td>Shared across servers</td><td>No</td><td>Yes</td></tr>
+          <tr><td>Survives restart</td><td>No</td><td>Yes (Redis)</td></tr>
+          <tr><td>Best for</td><td>Single instance</td><td>Scaled-out apps</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Output / response caching</h2>
+      <p>Cache whole HTTP responses. Modern <strong>Output Caching</strong> (.NET 7+) is the recommended server-side option:</p>
+      <pre><code class="language-csharp">builder.Services.AddOutputCache(o =&gt;
+{
+    o.AddBasePolicy(b =&gt; b.Expire(TimeSpan.FromSeconds(30)));
+    o.AddPolicy("ByQuery", b =&gt; b.SetVaryByQuery("page", "size"));
+});
+var app = builder.Build();
+app.UseOutputCache();
+
+[HttpGet]
+[OutputCache(PolicyName = "ByQuery")]
+public IActionResult GetAll() =&gt; Ok(/* ... */);</code></pre>
+      <p>The older <strong>Response Caching</strong> middleware honors <code>Cache-Control</code> headers for client/proxy caching; output caching gives you more server-side control (tags, eviction, per-policy rules).</p>
+
+      <div class="callout tip">
+        <span class="c-title">Golden rules</span>
+        Cache read-heavy, slow-changing data. Always set an expiration. Have a plan to invalidate when data changes (e.g. evict <code>product:{id}</code> on update). Never cache per-user data in a shared cache without keying by user.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

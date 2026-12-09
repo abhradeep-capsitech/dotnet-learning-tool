@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EF Core Configuration — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-core-configuration">
+  <main class="main">
+    <div class="content">
+      <h1>Conventions, Data Annotations &amp; Fluent API</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Three ways to shape your database schema.</div>
+
+      <p>EF Core decides table/column shapes in three layers, each overriding the previous: <strong>conventions</strong> → <strong>data annotations</strong> → <strong>Fluent API</strong>.</p>
+
+      <h2>1. Default conventions</h2>
+      <p>EF infers a lot automatically:</p>
+      <ul>
+        <li>A <code>DbSet&lt;Product&gt; Products</code> → table <code>Products</code>.</li>
+        <li>A property named <code>Id</code> or <code>&lt;Type&gt;Id</code> → primary key (identity).</li>
+        <li><code>CategoryId</code> + <code>Category</code> navigation → foreign key.</li>
+        <li><code>string</code> → <code>nvarchar(max)</code>, nullable unless NRT says otherwise.</li>
+      </ul>
+
+      <h2>2. Data annotations</h2>
+      <p>Attributes on the entity — quick and readable for common cases.</p>
+      <pre><code class="language-csharp">[Table("tbl_Products")]
+public class Product
+{
+    [Key]
+    public int Id { get; set; }
+
+    [Required, MaxLength(100)]
+    public string Name { get; set; } = "";
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal Price { get; set; }
+
+    [NotMapped]                    // not stored
+    public string Display =&gt; $"{Name} (${Price})";
+
+    [ForeignKey(nameof(Category))]
+    public int CategoryId { get; set; }
+    public Category? Category { get; set; }
+}</code></pre>
+      <table>
+        <thead><tr><th>Attribute</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>[Table]</code>, <code>[Column]</code></td><td>Rename table/column, set SQL type</td></tr>
+          <tr><td><code>[Key]</code></td><td>Primary key</td></tr>
+          <tr><td><code>[Required]</code>, <code>[MaxLength]</code></td><td>NOT NULL, length</td></tr>
+          <tr><td><code>[NotMapped]</code></td><td>Exclude from the schema</td></tr>
+          <tr><td><code>[ForeignKey]</code></td><td>Name the FK property</td></tr>
+          <tr><td><code>[Index]</code> (on class)</td><td>Create an index</td></tr>
+        </tbody>
+      </table>
+
+      <h2>3. Fluent API (most powerful)</h2>
+      <p>Configured in <code>OnModelCreating</code>. Handles everything annotations can't (composite keys, complex relationships, precision, filters). It wins over annotations when both are present.</p>
+      <pre><code class="language-csharp">protected override void OnModelCreating(ModelBuilder mb)
+{
+    mb.Entity&lt;Product&gt;(e =&gt;
+    {
+        e.ToTable("Products");
+        e.HasKey(p =&gt; p.Id);
+        e.Property(p =&gt; p.Name).IsRequired().HasMaxLength(100);
+        e.Property(p =&gt; p.Price).HasPrecision(18, 2);
+        e.HasIndex(p =&gt; p.Name).IsUnique();
+
+        e.HasOne(p =&gt; p.Category)
+         .WithMany(c =&gt; c.Products)
+         .HasForeignKey(p =&gt; p.CategoryId)
+         .OnDelete(DeleteBehavior.Restrict);
+    });
+}</code></pre>
+
+      <h3>Global configuration</h3>
+      <p>Apply rules across all entities (e.g. default decimal precision, or a soft-delete filter):</p>
+      <pre><code class="language-csharp">protected override void ConfigureConventions(ModelConfigurationBuilder cb)
+{
+    cb.Properties&lt;decimal&gt;().HavePrecision(18, 2);
+    cb.Properties&lt;string&gt;().HaveMaxLength(256);
+}
+
+// global query filter (soft delete)
+mb.Entity&lt;Product&gt;().HasQueryFilter(p =&gt; !p.IsDeleted);</code></pre>
+
+      <h3>Split config into IEntityTypeConfiguration</h3>
+      <p>Keep <code>OnModelCreating</code> clean by moving each entity's config to its own class:</p>
+      <pre><code class="language-csharp">public class ProductConfig : IEntityTypeConfiguration&lt;Product&gt;
+{
+    public void Configure(EntityTypeBuilder&lt;Product&gt; e)
+    {
+        e.Property(p =&gt; p.Name).IsRequired().HasMaxLength(100);
+        e.HasIndex(p =&gt; p.Name).IsUnique();
+    }
+}
+
+// in OnModelCreating:
+mb.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Which to use?</span>
+        Conventions for the obvious, annotations for simple tweaks, and the Fluent API (in <code>IEntityTypeConfiguration</code> classes) for anything non-trivial. Many teams standardize on Fluent-only to keep entities free of persistence attributes.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

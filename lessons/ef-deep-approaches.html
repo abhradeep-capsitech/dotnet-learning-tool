@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code-First vs Database-First — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-approaches">
+  <main class="main">
+    <div class="content">
+      <h1>Code-First vs Database-First Approaches</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> Two ways to pair your model with a database.</div>
+
+      <p>Classic EF had three approaches (Code-First, Database-First, Model-First). In <strong>EF Core</strong> there are two: <strong>Code-First</strong> and <strong>Database-First</strong> (the visual EDMX/Model-First designer is gone).</p>
+
+      <h2>Code-First</h2>
+      <p>You write the C# classes and <code>DbContext</code>; EF generates and evolves the schema through <strong>migrations</strong>. This is the dominant approach for new projects.</p>
+      <pre><code class="language-bash"># after writing entities + DbContext
+dotnet ef migrations add InitialCreate
+dotnet ef database update</code></pre>
+      <ul>
+        <li><strong>Pros:</strong> schema is versioned in source control, great for greenfield, full control in C#.</li>
+        <li><strong>Cons:</strong> you must manage migrations carefully in teams.</li>
+      </ul>
+
+      <h2>Database-First</h2>
+      <p>You already have a database; EF <strong>scaffolds</strong> entities and the context from it (reverse engineering).</p>
+      <pre><code class="language-bash">dotnet ef dbcontext scaffold \
+  "Server=.;Database=SchoolDb;Trusted_Connection=True;TrustServerCertificate=True" \
+  Microsoft.EntityFrameworkCore.SqlServer \
+  --output-dir Models --context SchoolContext --data-annotations</code></pre>
+      <p>Re-run with <code>--force</code> to regenerate after schema changes.</p>
+      <ul>
+        <li><strong>Pros:</strong> ideal when a DBA owns the schema or the DB already exists.</li>
+        <li><strong>Cons:</strong> regenerating can overwrite customizations; schema changes happen outside your app.</li>
+      </ul>
+
+      <h2>Choosing</h2>
+      <table>
+        <thead><tr><th>Situation</th><th>Approach</th></tr></thead>
+        <tbody>
+          <tr><td>New application</td><td>Code-First</td></tr>
+          <tr><td>Existing / DBA-owned database</td><td>Database-First</td></tr>
+          <tr><td>Schema changes often, in code</td><td>Code-First + migrations</td></tr>
+          <tr><td>Legacy integration</td><td>Database-First (scaffold once)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Development workflow (Code-First)</h2>
+      <ol>
+        <li>Define/modify entity classes and relationships.</li>
+        <li><code>dotnet ef migrations add &lt;Name&gt;</code> — generate a migration.</li>
+        <li>Review the generated <code>Up</code>/<code>Down</code> methods.</li>
+        <li><code>dotnet ef database update</code> — apply to the database.</li>
+        <li>Commit entities + migration together.</li>
+      </ol>
+
+      <div class="callout tip">
+        <span class="c-title">Hybrid is fine</span>
+        A common real-world pattern: scaffold an existing database once (Database-First), then switch to Code-First migrations going forward to version all future changes.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JWT Authentication — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="jwt-authentication">
+  <main class="main">
+    <div class="content">
+      <h1>JWT Authentication, Refresh &amp; Role-Based</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The standard way to secure stateless APIs.</div>
+
+      <h2>What is a JWT?</h2>
+      <p>A <strong>JSON Web Token</strong> is a compact, signed token with three Base64URL parts: <code>header.payload.signature</code>. The payload holds <strong>claims</strong> (user id, roles, expiry). Because it's <strong>signed</strong>, the server can trust it without storing session state — perfect for scalable APIs.</p>
+      <pre><code class="language-bash">eyJhbGciOiJIUzI1NiJ9 . eyJzdWIiOiIxIiwicm9sZSI6IkFkbWluIn0 . Xy7...sig</code></pre>
+
+      <h2>The flow</h2>
+      <ol>
+        <li>Client POSTs credentials to <code>/login</code>.</li>
+        <li>Server validates and returns a signed <strong>access token</strong> (short-lived) + a <strong>refresh token</strong> (long-lived).</li>
+        <li>Client sends <code>Authorization: Bearer &lt;token&gt;</code> on each request.</li>
+        <li>Server validates the signature &amp; expiry — no DB lookup needed.</li>
+      </ol>
+
+      <h2>Configure JWT bearer</h2>
+      <pre><code class="language-bash">dotnet add package Microsoft.AspNetCore.Authentication.JwtBearer</code></pre>
+      <pre><code class="language-csharp">var jwt = builder.Configuration.GetSection("Jwt");
+var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =&gt;
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,            ValidIssuer = jwt["Issuer"],
+            ValidateAudience = true,          ValidAudience = jwt["Audience"],
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,  IssuerSigningKey = key,
+            ClockSkew = TimeSpan.Zero
+        };
+    });
+
+builder.Services.AddAuthorization();</code></pre>
+
+      <h2>Issue a token</h2>
+      <pre><code class="language-csharp">public string CreateToken(User user)
+{
+    var claims = new List&lt;Claim&gt;
+    {
+        new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+        new(ClaimTypes.Name, user.Username),
+        new(ClaimTypes.Role, user.Role),                       // -&gt; role-based auth
+        new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+    };
+
+    var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+    var token = new JwtSecurityToken(
+        issuer: jwt["Issuer"], audience: jwt["Audience"],
+        claims: claims,
+        expires: DateTime.UtcNow.AddMinutes(15),               // short-lived
+        signingCredentials: creds);
+
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}</code></pre>
+
+      <h2>Login endpoint</h2>
+      <pre><code class="language-csharp">[HttpPost("login")]
+[AllowAnonymous]
+public async Task&lt;ActionResult&lt;TokenResponse&gt;&gt; Login(LoginDto dto)
+{
+    var user = await _users.ValidateAsync(dto.Username, dto.Password);
+    if (user is null) return Unauthorized();
+
+    var access  = _tokens.CreateToken(user);
+    var refresh = _tokens.CreateRefreshToken(user);   // stored server-side
+    return Ok(new TokenResponse(access, refresh));
+}</code></pre>
+
+      <h2>Protecting &amp; role-based access</h2>
+      <pre><code class="language-csharp">[Authorize]                          // any valid token
+[HttpGet] public IActionResult Get() =&gt; Ok();
+
+[Authorize(Roles = "Admin")]         // role claim must be Admin
+[HttpDelete("{id}")] public IActionResult Delete(int id) =&gt; Ok();
+
+[Authorize(Roles = "Admin,Manager")] // either role
+[HttpGet("reports")] public IActionResult Reports() =&gt; Ok();</code></pre>
+
+      <h2>Refresh tokens</h2>
+      <p>Access tokens are short-lived for safety. When one expires, the client exchanges its <strong>refresh token</strong> for a new pair — no re-login. Store refresh tokens server-side (hashed) so you can revoke them.</p>
+      <pre><code class="language-csharp">[HttpPost("refresh")]
+[AllowAnonymous]
+public async Task&lt;ActionResult&lt;TokenResponse&gt;&gt; Refresh(RefreshDto dto)
+{
+    var stored = await _tokens.FindRefreshAsync(dto.RefreshToken);
+    if (stored is null || stored.IsRevoked || stored.ExpiresUtc &lt; DateTime.UtcNow)
+        return Unauthorized();
+
+    await _tokens.RevokeAsync(stored);                    // rotate (one-time use)
+    var user = await _users.GetAsync(stored.UserId);
+    return Ok(new TokenResponse(_tokens.CreateToken(user),
+                                _tokens.CreateRefreshToken(user)));
+}</code></pre>
+
+      <h3>Revoking tokens</h3>
+      <p>Since JWTs are stateless, you can't "delete" an access token — keep them short-lived. To revoke, mark the <strong>refresh token</strong> revoked in your store (and optionally keep a denylist of <code>jti</code> values for emergency access-token revocation).</p>
+
+      <div class="callout warn">
+        <span class="c-title">Security checklist</span>
+        Keep the signing key secret and long. Use short access-token lifetimes (5–15 min). Rotate refresh tokens on use. Always HTTPS. Validate issuer, audience, lifetime, and signature. For multi-service setups, consider asymmetric signing (RS256) so only the auth server holds the private key.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

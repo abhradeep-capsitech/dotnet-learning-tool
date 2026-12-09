@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Content Negotiation, Produces & Consumes — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="content-negotiation">
+  <main class="main">
+    <div class="content">
+      <h1>Content Negotiation, Produces &amp; Consumes</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Choosing response formats and declaring content types.</div>
+
+      <h2>What is content negotiation?</h2>
+      <p><strong>Content negotiation</strong> is the process by which the server picks the best response format for a client. The client states its preference with the <code>Accept</code> header; ASP.NET Core picks a matching <strong>output formatter</strong>.</p>
+      <pre><code class="language-bash">GET /api/products/5
+Accept: application/json      -&gt; JSON response
+Accept: application/xml       -&gt; XML response (if XML formatter is enabled)</code></pre>
+      <p>By default only <strong>JSON</strong> is configured (via <code>System.Text.Json</code>). If the client asks for a format the server can't produce and you've enabled strict negotiation, it returns <strong>406 Not Acceptable</strong>.</p>
+
+      <h2>Enabling XML</h2>
+      <pre><code class="language-csharp">builder.Services.AddControllers(options =&gt;
+{
+    options.RespectBrowserAcceptHeader = true;   // honor Accept from browsers
+    options.ReturnHttpNotAcceptable = true;      // 406 if no formatter matches
+})
+.AddXmlSerializerFormatters();                   // add XML support</code></pre>
+
+      <h2>Customizing JSON</h2>
+      <pre><code class="language-csharp">builder.Services.AddControllers()
+    .AddJsonOptions(o =&gt;
+    {
+        o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        o.JsonSerializerOptions.DefaultIgnoreCondition =
+            System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
+        o.JsonSerializerOptions.WriteIndented = false;
+    });</code></pre>
+
+      <h2><code>[Produces]</code> — what an action returns</h2>
+      <p>Restricts/declares the response content type. Great for documentation and for forcing a single format.</p>
+      <pre><code class="language-csharp">[HttpGet]
+[Produces("application/json")]
+[ProducesResponseType&lt;IEnumerable&lt;Product&gt;&gt;(StatusCodes.Status200OK)]
+public ActionResult&lt;IEnumerable&lt;Product&gt;&gt; GetAll() =&gt; Ok(_service.GetAll());</code></pre>
+
+      <h2><code>[Consumes]</code> — what an action accepts</h2>
+      <p>Restricts the request <code>Content-Type</code> the action will handle; a mismatch yields <strong>415 Unsupported Media Type</strong>.</p>
+      <pre><code class="language-csharp">[HttpPost]
+[Consumes("application/json")]
+public IActionResult Create([FromBody] ProductDto dto) =&gt; Ok(dto);</code></pre>
+
+      <h2>Applying globally</h2>
+      <pre><code class="language-csharp">builder.Services.AddControllers(options =&gt;
+{
+    options.Filters.Add(new ProducesAttribute("application/json"));
+    options.Filters.Add(new ConsumesAttribute("application/json"));
+});</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Keep it simple</span>
+        For most APIs, JSON-only is the right call. Declare <code>[Produces]</code>/<code>[ProducesResponseType]</code> for clean OpenAPI docs, and only enable XML if a consumer genuinely needs it.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

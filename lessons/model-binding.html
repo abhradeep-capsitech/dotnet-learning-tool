@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Model Binding — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="model-binding">
+  <main class="main">
+    <div class="content">
+      <h1>Model Binding</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> How request data becomes action-method arguments.</div>
+
+      <p><strong>Model binding</strong> maps data from the HTTP request — route, query string, body, headers, form — onto your action parameters and model properties, converting strings to the right CLR types along the way.</p>
+
+      <h2>Binding sources</h2>
+      <table>
+        <thead><tr><th>Attribute</th><th>Binds from</th><th>Typical use</th></tr></thead>
+        <tbody>
+          <tr><td><code>[FromRoute]</code></td><td>URL path segment</td><td><code>/products/{id}</code></td></tr>
+          <tr><td><code>[FromQuery]</code></td><td>Query string</td><td>Filters, paging</td></tr>
+          <tr><td><code>[FromBody]</code></td><td>Request body (JSON)</td><td>POST/PUT payloads</td></tr>
+          <tr><td><code>[FromForm]</code></td><td>Form fields / multipart</td><td>File uploads</td></tr>
+          <tr><td><code>[FromHeader]</code></td><td>A request header</td><td>Correlation id, API key</td></tr>
+          <tr><td><code>[FromServices]</code></td><td>The DI container</td><td>Inject a service into an action</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <span class="c-title">Inference with [ApiController]</span>
+        You rarely need these attributes explicitly: <code>[ApiController]</code> infers <strong>complex types → body</strong>, <strong>simple types → route/query</strong>, and <strong>IFormFile → form</strong>. Add attributes only to override the default.
+      </div>
+
+      <h2>Examples</h2>
+
+      <h3>FromRoute + FromQuery</h3>
+      <pre><code class="language-csharp">// GET api/products/5/reviews?page=2&amp;size=20
+[HttpGet("{id:int}/reviews")]
+public IActionResult GetReviews(
+    [FromRoute] int id,
+    [FromQuery] int page = 1,
+    [FromQuery] int size = 10) =&gt; Ok(new { id, page, size });</code></pre>
+
+      <h3>FromBody</h3>
+      <pre><code class="language-csharp">// POST api/products   { "name": "Mouse", "price": 25 }
+[HttpPost]
+public ActionResult&lt;Product&gt; Create([FromBody] ProductDto dto) =&gt; Ok(dto);</code></pre>
+      <p>Only <strong>one</strong> parameter can bind <code>[FromBody]</code> (the body is read once).</p>
+
+      <h3>FromHeader</h3>
+      <pre><code class="language-csharp">[HttpGet]
+public IActionResult Get([FromHeader(Name = "X-Correlation-Id")] string? correlationId)
+    =&gt; Ok(correlationId);</code></pre>
+
+      <h3>FromForm — file upload</h3>
+      <pre><code class="language-csharp">[HttpPost("upload")]
+public async Task&lt;IActionResult&gt; Upload([FromForm] IFormFile file, [FromForm] string title)
+{
+    using var stream = System.IO.File.Create(Path.Combine("uploads", file.FileName));
+    await file.CopyToAsync(stream);
+    return Ok(new { title, file.FileName, file.Length });
+}</code></pre>
+
+      <h2>Binding to complex objects</h2>
+      <p>You can group many query/route values into a single model with <code>[AsParameters]</code> (clean for paging/filtering):</p>
+      <pre><code class="language-csharp">public class ProductQuery
+{
+    public string? Name { get; set; }
+    public int Page { get; set; } = 1;
+    public int Size { get; set; } = 10;
+}
+
+[HttpGet("search")]
+public IActionResult Search([AsParameters] ProductQuery q) =&gt; Ok(q);</code></pre>
+
+      <h2>Controlling what binds</h2>
+      <ul>
+        <li><code>[BindRequired]</code> — the property must be present or it's a validation error.</li>
+        <li><code>[BindNever]</code> — never bind this property (prevents <em>over-posting</em>, e.g. a client setting <code>IsAdmin</code>).</li>
+        <li><code>[JsonIgnore]</code> — exclude a property from JSON serialization entirely.</li>
+      </ul>
+      <pre><code class="language-csharp">public class UpdateUserDto
+{
+    public string Name { get; set; } = "";
+    [BindNever] public bool IsAdmin { get; set; }   // ignored even if the client sends it
+}</code></pre>
+
+      <h2>Custom model binding</h2>
+      <p>For non-standard formats (e.g. a comma-separated list, or a custom header token), implement <code>IModelBinder</code>:</p>
+      <pre><code class="language-csharp">public class CsvIntBinder : IModelBinder
+{
+    public Task BindModelAsync(ModelBindingContext ctx)
+    {
+        var value = ctx.ValueProvider.GetValue(ctx.ModelName).FirstValue;
+        var ids = (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                               .Select(int.Parse).ToArray();
+        ctx.Result = ModelBindingResult.Success(ids);
+        return Task.CompletedTask;
+    }
+}
+
+// usage:  GET api/products?ids=1,2,3
+[HttpGet]
+public IActionResult Get([ModelBinder(typeof(CsvIntBinder))] int[] ids) =&gt; Ok(ids);</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Validation happens next</span>
+        After binding, the framework validates the model. See <a href="data-annotation-validation.html">Validation with Data Annotations</a>.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

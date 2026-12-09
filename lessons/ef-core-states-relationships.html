@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entity States & Relationships — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-core-states-relationships">
+  <main class="main">
+    <div class="content">
+      <h1>Entity States &amp; Relationships</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> How EF tracks objects and models associations.</div>
+
+      <h2>Entity states &amp; the change tracker</h2>
+      <p>Every entity the <code>DbContext</code> knows about has a <strong>state</strong>. <code>SaveChanges()</code> looks at these states to decide what SQL to run.</p>
+      <table>
+        <thead><tr><th>State</th><th>Meaning</th><th>On SaveChanges</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Added</strong></td><td>New, not yet in DB</td><td>INSERT</td></tr>
+          <tr><td><strong>Unchanged</strong></td><td>Tracked, no edits</td><td>Nothing</td></tr>
+          <tr><td><strong>Modified</strong></td><td>Tracked, edited</td><td>UPDATE</td></tr>
+          <tr><td><strong>Deleted</strong></td><td>Marked for removal</td><td>DELETE</td></tr>
+          <tr><td><strong>Detached</strong></td><td>Not tracked</td><td>Nothing</td></tr>
+        </tbody>
+      </table>
+      <pre><code class="language-csharp">var p = await db.Products.FindAsync(5);  // Unchanged
+p.Price = 99;                             // now Modified
+db.Entry(p).State;                        // EntityState.Modified
+await db.SaveChangesAsync();              // UPDATE ... WHERE Id = 5
+
+db.Products.Add(newProduct);              // Added
+db.Products.Remove(p);                    // Deleted</code></pre>
+      <div class="callout">
+        <span class="c-title">Disconnected scenarios</span>
+        In a Web API, entities arrive from the client <em>detached</em>. For updates, either load the entity and copy values, or attach and set state: <code>db.Entry(entity).State = EntityState.Modified;</code>
+      </div>
+
+      <h2>Relationships</h2>
+
+      <h3>One-to-Many</h3>
+      <p>A category has many products; a product has one category.</p>
+      <pre><code class="language-csharp">public class Category
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public List&lt;Product&gt; Products { get; set; } = new();   // many
+}
+public class Product
+{
+    public int Id { get; set; }
+    public int CategoryId { get; set; }                     // FK
+    public Category Category { get; set; } = null!;         // one
+}</code></pre>
+
+      <h3>One-to-One</h3>
+      <pre><code class="language-csharp">public class User { public int Id; public UserProfile Profile { get; set; } = null!; }
+public class UserProfile
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }          // FK + unique
+    public User User { get; set; } = null!;
+}</code></pre>
+      <pre><code class="language-csharp">mb.Entity&lt;User&gt;()
+  .HasOne(u =&gt; u.Profile)
+  .WithOne(p =&gt; p.User)
+  .HasForeignKey&lt;UserProfile&gt;(p =&gt; p.UserId);</code></pre>
+
+      <h3>Many-to-Many</h3>
+      <p>EF Core creates the join table automatically (skip navigation):</p>
+      <pre><code class="language-csharp">public class Student { public int Id; public List&lt;Course&gt; Courses { get; set; } = new(); }
+public class Course  { public int Id; public List&lt;Student&gt; Students { get; set; } = new(); }
+// EF generates CourseStudent join table — no entity needed</code></pre>
+      <p>If the join needs extra columns (e.g. <code>EnrolledOn</code>), model it explicitly with a join entity.</p>
+
+      <h2>Delete behavior</h2>
+      <p>Configure what happens to children when a parent is deleted:</p>
+      <pre><code class="language-csharp">mb.Entity&lt;Category&gt;()
+  .HasMany(c =&gt; c.Products)
+  .WithOne(p =&gt; p.Category)
+  .OnDelete(DeleteBehavior.Restrict);   // Cascade | SetNull | Restrict | NoAction</code></pre>
+      <ul>
+        <li><strong>Cascade</strong> — deleting the parent deletes children.</li>
+        <li><strong>Restrict / NoAction</strong> — prevent deletion while children exist.</li>
+        <li><strong>SetNull</strong> — null out the FK (requires a nullable FK).</li>
+      </ul>
+
+      <div class="callout tip">
+        <span class="c-title">Loading related data</span>
+        Having relationships is one thing; <em>loading</em> them is another. That's lazy/eager/explicit loading — the next lesson.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

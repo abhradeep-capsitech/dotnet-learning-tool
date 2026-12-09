@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inter-Service Communication & RabbitMQ — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-communication-rabbitmq">
+  <main class="main">
+    <div class="content">
+      <h1>Inter-Service Communication &amp; RabbitMQ</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Sync vs async, and event-driven messaging with RabbitMQ.</div>
+
+      <h2>Two communication styles</h2>
+      <table>
+        <thead><tr><th></th><th>Synchronous</th><th>Asynchronous</th></tr></thead>
+        <tbody>
+          <tr><td>How</td><td>HTTP/REST, gRPC request/response</td><td>Messages/events via a broker</td></tr>
+          <tr><td>Coupling</td><td>Caller waits; tight temporal coupling</td><td>Fire-and-forget; loose coupling</td></tr>
+          <tr><td>Failure</td><td>Caller fails if callee is down</td><td>Broker buffers; callee catches up</td></tr>
+          <tr><td>Use for</td><td>Queries needing an immediate answer</td><td>Events, notifications, workflows</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <span class="c-title">Prefer async for state changes</span>
+        Favor events ("OrderPlaced") over synchronous chains between services. It avoids cascading failures and lets services scale and evolve independently.
+      </div>
+
+      <h2>RabbitMQ concepts</h2>
+      <ul>
+        <li><strong>Producer</strong> → publishes messages.</li>
+        <li><strong>Exchange</strong> → routes messages to queues (types: direct, topic, fanout, headers).</li>
+        <li><strong>Queue</strong> → buffers messages.</li>
+        <li><strong>Binding</strong> → rule linking an exchange to a queue (by routing key).</li>
+        <li><strong>Consumer</strong> → reads &amp; processes messages, then acks.</li>
+      </ul>
+
+      <h2>Run RabbitMQ locally</h2>
+      <pre><code class="language-bash"># Docker (includes the management UI on :15672, default guest/guest)
+docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 \
+  rabbitmq:3-management</code></pre>
+      <p>Browse <code>http://localhost:15672</code> to inspect exchanges, queues, and publish test messages end-to-end.</p>
+
+      <h2>Publisher (Order service)</h2>
+      <pre><code class="language-bash">dotnet add package RabbitMQ.Client</code></pre>
+      <pre><code class="language-csharp">public record OrderPlaced(Guid OrderId, Guid CustomerId, decimal Total);
+
+public class RabbitMqPublisher : IAsyncDisposable
+{
+    private readonly IConnection _conn;
+    private readonly IChannel _channel;
+
+    private RabbitMqPublisher(IConnection c, IChannel ch) { _conn = c; _channel = ch; }
+
+    public static async Task&lt;RabbitMqPublisher&gt; CreateAsync()
+    {
+        var factory = new ConnectionFactory { HostName = "localhost" };
+        var conn = await factory.CreateConnectionAsync();
+        var channel = await conn.CreateChannelAsync();
+        await channel.ExchangeDeclareAsync("orders", ExchangeType.Topic, durable: true);
+        return new RabbitMqPublisher(conn, channel);
+    }
+
+    public async Task PublishAsync(OrderPlaced evt)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(evt);
+        await _channel.BasicPublishAsync(
+            exchange: "orders", routingKey: "order.placed", body: body);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _channel.CloseAsync(); await _conn.CloseAsync();
+    }
+}</code></pre>
+
+      <h2>Consumer (Notification service, hosted)</h2>
+      <pre><code class="language-csharp">public class OrderConsumer : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var factory = new ConnectionFactory { HostName = "localhost" };
+        var conn = await factory.CreateConnectionAsync(ct);
+        var channel = await conn.CreateChannelAsync(cancellationToken: ct);
+
+        await channel.ExchangeDeclareAsync("orders", ExchangeType.Topic, durable: true);
+        var queue = await channel.QueueDeclareAsync("notifications", durable: true,
+            exclusive: false, autoDelete: false);
+        await channel.QueueBindAsync(queue.QueueName, "orders", "order.placed");
+
+        var consumer = new AsyncEventingBasicConsumer(channel);
+        consumer.ReceivedAsync += async (_, ea) =&gt;
+        {
+            var evt = JsonSerializer.Deserialize&lt;OrderPlaced&gt;(ea.Body.Span);
+            // ... send email/SMS ...
+            await channel.BasicAckAsync(ea.DeliveryTag, multiple: false);  // manual ack
+        };
+        await channel.BasicConsumeAsync(queue.QueueName, autoAck: false, consumer);
+
+        await Task.Delay(Timeout.Infinite, ct);
+    }
+}</code></pre>
+
+      <h2>Reliability tips</h2>
+      <ul>
+        <li><strong>Durable</strong> exchanges/queues + <strong>persistent</strong> messages survive broker restarts.</li>
+        <li><strong>Manual acks</strong> — only ack after successful processing, so crashes re-deliver.</li>
+        <li><strong>Dead-letter queues</strong> — route repeatedly-failing messages for inspection.</li>
+        <li><strong>Idempotent consumers</strong> — handle duplicate deliveries safely.</li>
+        <li><strong>MassTransit</strong> — a higher-level library over RabbitMQ/Azure Service Bus that handles retries, outbox, and serialization for you.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

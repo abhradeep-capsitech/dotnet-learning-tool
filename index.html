@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>.NET Learning Hub — ASP.NET Core Web API</title>
+  <meta name="description" content="A single, consolidated place to learn ASP.NET Core Web API — updated for .NET 10.">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-root="true">
+  <main class="main">
+    <div class="content">
+      <section class="hero">
+        <h1>.NET Learning Hub</h1>
+        <p>Your single, consolidated reference for building modern APIs with <strong>ASP.NET Core Web API</strong> — rewritten and updated for <strong>.NET 10</strong>. Based on the dotnettutorials.net course, condensed into focused, practical lessons.</p>
+        <a class="cta" href="lessons/intro-aspnet-core.html">Start learning →</a>
+      </section>
+
+      <h2 style="border:none;margin-top:0;">Course Outline</h2>
+      <p style="color:var(--text-muted);margin-top:-6px;">Lessons marked faded are coming soon as the hub is filled in.</p>
+      <div class="outline-grid" id="outline"></div>
+    </div>
+  </main>
+
+  <script src="assets/js/toc.js"></script>
+  <script>
+    (function () {
+      var grid = document.getElementById("outline");
+      window.TOC.forEach(function (sec, i) {
+        var card = document.createElement("div");
+        card.className = "outline-card";
+        var items = sec.lessons.map(function (l) {
+          var href = l.done ? "lessons/" + l.slug + ".html" : "#";
+          var style = l.done ? "" : ' style="opacity:.5"';
+          return '<li><a href="' + href + '"' + style + '>' + l.title + (l.done ? "" : " · soon") + '</a></li>';
+        }).join("");
+        card.innerHTML = '<h3><span class="sec-num">' + (i + 1) + '</span>' + sec.section + '</h3><ul>' + items + '</ul>';
+        grid.appendChild(card);
+      });
+    })();
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

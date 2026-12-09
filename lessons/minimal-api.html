@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minimal APIs — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="minimal-api">
+  <main class="main">
+    <div class="content">
+      <h1>Minimal APIs</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Low-ceremony endpoints — EF Core, filters, JWT, versioning.</div>
+
+      <h2>What are Minimal APIs?</h2>
+      <p><strong>Minimal APIs</strong> (introduced in .NET 6, matured since) let you define endpoints directly in <code>Program.cs</code> with lambdas — no controllers, no attributes. They're ideal for microservices, small services, and lightweight APIs, and they're the default output of <code>dotnet new webapi</code>.</p>
+
+      <pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
+var app = builder.Build();
+
+app.MapGet("/", () =&gt; "Hello, Minimal API!");
+app.MapGet("/products/{id:int}", (int id) =&gt; Results.Ok(new { id }));
+
+app.Run();</code></pre>
+
+      <h2>Full CRUD with EF Core</h2>
+      <pre><code class="language-csharp">builder.Services.AddDbContext&lt;AppDbContext&gt;(o =&gt; o.UseSqlServer(cs));
+
+var app = builder.Build();
+var products = app.MapGroup("/api/products");   // route group
+
+products.MapGet("/", async (AppDbContext db) =&gt;
+    await db.Products.ToListAsync());
+
+products.MapGet("/{id:int}", async (int id, AppDbContext db) =&gt;
+    await db.Products.FindAsync(id) is { } p ? Results.Ok(p) : Results.NotFound());
+
+products.MapPost("/", async (CreateProductDto dto, AppDbContext db) =&gt;
+{
+    var p = new Product { Name = dto.Name, Price = dto.Price };
+    db.Products.Add(p);
+    await db.SaveChangesAsync();
+    return Results.Created($"/api/products/{p.Id}", p);
+});
+
+products.MapPut("/{id:int}", async (int id, UpdateProductDto dto, AppDbContext db) =&gt;
+{
+    var p = await db.Products.FindAsync(id);
+    if (p is null) return Results.NotFound();
+    p.Name = dto.Name; p.Price = dto.Price;
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+products.MapDelete("/{id:int}", async (int id, AppDbContext db) =&gt;
+{
+    var p = await db.Products.FindAsync(id);
+    if (p is null) return Results.NotFound();
+    db.Products.Remove(p);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+app.Run();</code></pre>
+      <p>Parameters are bound automatically: route values, query, body (JSON), and <strong>services from DI</strong> — all inferred.</p>
+
+      <h2>Typed results</h2>
+      <pre><code class="language-csharp">products.MapGet("/{id:int}",
+    async Task&lt;Results&lt;Ok&lt;Product&gt;, NotFound&gt;&gt; (int id, AppDbContext db) =&gt;
+    {
+        var p = await db.Products.FindAsync(id);
+        return p is null ? TypedResults.NotFound() : TypedResults.Ok(p);
+    });</code></pre>
+      <p><code>TypedResults</code> + <code>Results&lt;...&gt;</code> give compile-time-checked responses and better OpenAPI docs.</p>
+
+      <h2>Endpoint filters (cross-cutting)</h2>
+      <pre><code class="language-csharp">products.MapPost("/", Create)
+    .AddEndpointFilter(async (ctx, next) =&gt;
+    {
+        var dto = ctx.GetArgument&lt;CreateProductDto&gt;(0);
+        if (string.IsNullOrWhiteSpace(dto.Name))
+            return Results.BadRequest("Name is required.");
+        return await next(ctx);
+    });</code></pre>
+      <p>Endpoint filters are the Minimal-API equivalent of action filters — perfect for validation, logging, and short-circuiting.</p>
+
+      <h2>JWT authentication</h2>
+      <pre><code class="language-csharp">builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(/* token params as in the JWT lesson */);
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/secure", () =&gt; "secret").RequireAuthorization();
+app.MapDelete("/api/products/{id:int}", DeleteProduct)
+   .RequireAuthorization(p =&gt; p.RequireRole("Admin"));</code></pre>
+
+      <h2>Error handling &amp; logging</h2>
+      <pre><code class="language-csharp">builder.Services.AddProblemDetails();
+var app = builder.Build();
+app.UseExceptionHandler();      // unhandled -&gt; ProblemDetails 500
+
+app.MapGet("/boom", (ILogger&lt;Program&gt; log) =&gt;
+{
+    log.LogWarning("about to throw");
+    throw new InvalidOperationException("demo");
+});</code></pre>
+
+      <h2>API versioning</h2>
+      <pre><code class="language-csharp">var versionSet = app.NewApiVersionSet()
+    .HasApiVersion(new ApiVersion(1, 0))
+    .HasApiVersion(new ApiVersion(2, 0))
+    .Build();
+
+app.MapGet("/api/v{version:apiVersion}/ping", () =&gt; "v1")
+   .WithApiVersionSet(versionSet)
+   .MapToApiVersion(1, 0);</code></pre>
+
+      <h2>Minimal API vs Controllers</h2>
+      <table>
+        <thead><tr><th></th><th>Minimal API</th><th>Controllers</th></tr></thead>
+        <tbody>
+          <tr><td>Boilerplate</td><td>Very low</td><td>More structure</td></tr>
+          <tr><td>Best for</td><td>Microservices, small APIs</td><td>Large APIs, many endpoints</td></tr>
+          <tr><td>Organization</td><td>Route groups + extension methods</td><td>Controllers/folders built-in</td></tr>
+          <tr><td>Performance</td><td>Slightly leaner</td><td>Excellent</td></tr>
+        </tbody>
+      </table>
+      <div class="callout tip">
+        <span class="c-title">Keep it tidy</span>
+        For anything beyond a few endpoints, move Minimal API endpoints into extension methods (e.g. <code>app.MapProductEndpoints()</code>) grouped by feature, so <code>Program.cs</code> stays readable.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrations, Seeding & Initialization — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-migrations">
+  <main class="main">
+    <div class="content">
+      <h1>Migrations, Seeding &amp; Initialization</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> Versioning and bootstrapping your schema.</div>
+
+      <h2>Migrations</h2>
+      <p>A <strong>migration</strong> captures an incremental model change as C# with <code>Up()</code> (apply) and <code>Down()</code> (revert) methods, plus a snapshot of the current model.</p>
+      <pre><code class="language-bash">dotnet ef migrations add AddStudentEmail   # create
+dotnet ef database update                  # apply latest
+dotnet ef database update AddStudents      # migrate to a specific migration
+dotnet ef migrations remove                # remove the last (if not applied)
+dotnet ef migrations list                  # show all
+dotnet ef migrations script                # generate idempotent SQL for prod</code></pre>
+      <pre><code class="language-csharp">public partial class AddStudentEmail : Migration
+{
+    protected override void Up(MigrationBuilder mb) =&gt;
+        mb.AddColumn&lt;string&gt;("Email", "Students", maxLength: 150, nullable: false, defaultValue: "");
+
+    protected override void Down(MigrationBuilder mb) =&gt;
+        mb.DropColumn("Email", "Students");
+}</code></pre>
+
+      <h2>Applying migrations in production</h2>
+      <p>Avoid calling <code>database update</code> on a live server. Prefer a <strong>generated SQL script</strong> reviewed by a DBA, or apply at startup for simple apps:</p>
+      <pre><code class="language-csharp">// startup migration (small apps / containers)
+using var scope = app.Services.CreateScope();
+var db = scope.ServiceProvider.GetRequiredService&lt;SchoolContext&gt;();
+await db.Database.MigrateAsync();</code></pre>
+      <pre><code class="language-bash"># idempotent script — safe to run against any starting state
+dotnet ef migrations script --idempotent --output migrate.sql</code></pre>
+
+      <h2>Seeding data</h2>
+      <h3>Model seeding (<code>HasData</code>)</h3>
+      <p>Tied to migrations; good for static reference data. Requires fixed primary keys.</p>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Grade&gt;().HasData(
+    new Grade { Id = 1, Name = "Grade 1" },
+    new Grade { Id = 2, Name = "Grade 2" });</code></pre>
+
+      <h3>Runtime seeding</h3>
+      <p>For dynamic or environment-specific data, seed in code at startup:</p>
+      <pre><code class="language-csharp">if (!await db.Grades.AnyAsync())
+{
+    db.Grades.AddRange(new Grade { Name = "Grade 1" }, new Grade { Name = "Grade 2" });
+    await db.SaveChangesAsync();
+}</code></pre>
+
+      <h2>Database initialization strategies</h2>
+      <p>Classic EF had initializers (<code>CreateDatabaseIfNotExists</code>, <code>DropCreateDatabaseIfModelChanges</code>, etc.). In EF Core you choose explicitly:</p>
+      <table>
+        <thead><tr><th>Method</th><th>Use</th></tr></thead>
+        <tbody>
+          <tr><td><code>Database.Migrate()</code></td><td>Apply pending migrations (recommended)</td></tr>
+          <tr><td><code>Database.EnsureCreated()</code></td><td>Create schema without migrations (tests/prototypes)</td></tr>
+          <tr><td><code>Database.EnsureDeleted()</code></td><td>Drop the database (tests)</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <span class="c-title">Don't mix</span>
+        <code>EnsureCreated()</code> and migrations don't play together. Pick migrations for anything that evolves; reserve <code>EnsureCreated</code> for throwaway test databases.
+      </div>
+
+      <h2>Cascade delete</h2>
+      <pre><code class="language-csharp">modelBuilder.Entity&lt;Grade&gt;()
+    .HasMany(g =&gt; g.Students)
+    .WithOne(s =&gt; s.Grade)
+    .OnDelete(DeleteBehavior.Cascade);   // or Restrict / SetNull / NoAction</code></pre>
+      <p>Required relationships default to <strong>Cascade</strong>; optional ones to <strong>SetNull/ClientSetNull</strong>. Set <code>Restrict</code> to block deletes while children exist.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

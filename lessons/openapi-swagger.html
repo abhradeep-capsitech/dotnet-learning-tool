@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenAPI, Swagger & Scalar — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="openapi-swagger">
+  <main class="main">
+    <div class="content">
+      <h1>OpenAPI, Swagger &amp; Scalar</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Documenting and exploring your API — the modern way.</div>
+
+      <h2>OpenAPI vs Swagger</h2>
+      <ul>
+        <li><strong>OpenAPI</strong> — the specification: a standard JSON/YAML document describing every endpoint, parameter, and schema.</li>
+        <li><strong>Swagger</strong> — a set of tools built around OpenAPI, including <strong>Swagger UI</strong> (an interactive browser page).</li>
+      </ul>
+
+      <div class="callout warn">
+        <span class="c-title">What changed in .NET 9/10</span>
+        Microsoft <strong>removed the Swashbuckle (Swagger) package from the default Web API template</strong>. Instead, the built-in <code>Microsoft.AspNetCore.OpenAPI</code> package generates the OpenAPI document natively. For a UI you now add <strong>Scalar</strong> (or Swagger UI) yourself. This is the current, recommended approach.
+      </div>
+
+      <h2>Generating the OpenAPI document (built-in)</h2>
+      <pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();         // built-in OpenAPI generator
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();                  // serves /openapi/v1.json
+}
+
+app.MapControllers();
+app.Run();</code></pre>
+      <p>Run the app and browse to <code>/openapi/v1.json</code> to see the generated specification.</p>
+
+      <h2>Adding a UI with Scalar</h2>
+      <p><strong>Scalar</strong> is a modern, fast API reference UI that reads your OpenAPI document. It's the popular default in .NET 9/10 projects.</p>
+      <pre><code class="language-bash">dotnet add package Scalar.AspNetCore</code></pre>
+      <pre><code class="language-csharp">if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();   // interactive UI at /scalar/v1
+}</code></pre>
+      <p>Browse to <code>/scalar/v1</code> to explore and call endpoints interactively.</p>
+
+      <h3>Prefer classic Swagger UI?</h3>
+      <p>Swashbuckle still works — add it explicitly if you want the familiar Swagger UI:</p>
+      <pre><code class="language-bash">dotnet add package Swashbuckle.AspNetCore</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddSwaggerGen();
+// ...
+app.UseSwagger();
+app.UseSwaggerUI();   // /swagger</code></pre>
+
+      <h2>Enriching the documentation</h2>
+      <p>Help tools generate accurate docs by declaring what each action returns:</p>
+      <pre><code class="language-csharp">/// &lt;summary&gt;Gets a product by its id.&lt;/summary&gt;
+[HttpGet("{id:int}")]
+[ProducesResponseType&lt;ProductResponse&gt;(StatusCodes.Status200OK)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
+public ActionResult&lt;ProductResponse&gt; GetById(int id) { /* ... */ }</code></pre>
+      <p>Enable XML comments in the <code>.csproj</code> so your <code>///</code> summaries appear in the document:</p>
+      <pre><code class="language-bash">&lt;GenerateDocumentationFile&gt;true&lt;/GenerateDocumentationFile&gt;</code></pre>
+
+      <h3>Customizing the document</h3>
+      <p>Use a document transformer to add info like title, version, and security schemes:</p>
+      <pre><code class="language-csharp">builder.Services.AddOpenApi(options =&gt;
+{
+    options.AddDocumentTransformer((doc, ctx, ct) =&gt;
+    {
+        doc.Info = new() { Title = "Shop API", Version = "v1",
+                           Description = "Products &amp; orders" };
+        return Task.CompletedTask;
+    });
+});</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Keep it dev-only (usually)</span>
+        Expose the OpenAPI endpoint and UI in Development. In production, expose them only if the API is public and you intend to publish the docs — otherwise keep them behind auth or disabled.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resilience (Polly) & API Versioning — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-resilience-versioning">
+  <main class="main">
+    <div class="content">
+      <h1>Resilience (Polly) &amp; API Versioning</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Surviving failures and evolving service contracts.</div>
+
+      <h2>Why resilience matters</h2>
+      <p>In a distributed system, failures are normal: a service is briefly down, the network blips, a dependency is slow. Resilient services expect this and degrade gracefully instead of cascading.</p>
+
+      <h2>Polly strategies</h2>
+      <table>
+        <thead><tr><th>Strategy</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Retry</strong></td><td>Re-attempt transient failures (with backoff + jitter)</td></tr>
+          <tr><td><strong>Circuit breaker</strong></td><td>Stop calling a failing dependency; fail fast; probe to recover</td></tr>
+          <tr><td><strong>Timeout</strong></td><td>Give up on slow calls</td></tr>
+          <tr><td><strong>Fallback</strong></td><td>Return a default/cached value on failure</td></tr>
+          <tr><td><strong>Hedging</strong></td><td>Issue a parallel attempt if the first is slow</td></tr>
+          <tr><td><strong>Rate limiter</strong></td><td>Cap outbound concurrency/throughput</td></tr>
+        </tbody>
+      </table>
+
+      <h2>The easy path — standard resilience handler</h2>
+      <pre><code class="language-bash">dotnet add package Microsoft.Extensions.Http.Resilience</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddHttpClient&lt;ProductClient&gt;(c =&gt;
+        c.BaseAddress = new Uri("https://localhost:7001"))
+    .AddStandardResilienceHandler();   // retry + circuit breaker + timeout out of the box</code></pre>
+
+      <h2>Custom Polly pipeline</h2>
+      <pre><code class="language-bash">dotnet add package Polly.Extensions</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddHttpClient&lt;ProductClient&gt;()
+    .AddResilienceHandler("custom", b =&gt;
+    {
+        b.AddRetry(new HttpRetryStrategyOptions
+        {
+            MaxRetryAttempts = 3,
+            BackoffType = DelayBackoffType.Exponential,
+            UseJitter = true
+        });
+        b.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+        {
+            FailureRatio = 0.5,                 // 50% failures
+            SamplingDuration = TimeSpan.FromSeconds(10),
+            MinimumThroughput = 8,
+            BreakDuration = TimeSpan.FromSeconds(15)
+        });
+        b.AddTimeout(TimeSpan.FromSeconds(3));
+    });</code></pre>
+
+      <h3>Standalone pipeline (non-HTTP)</h3>
+      <pre><code class="language-csharp">var pipeline = new ResiliencePipelineBuilder()
+    .AddRetry(new RetryStrategyOptions { MaxRetryAttempts = 2 })
+    .AddTimeout(TimeSpan.FromSeconds(5))
+    .Build();
+
+await pipeline.ExecuteAsync(async ct =&gt; await DoWorkAsync(ct));</code></pre>
+
+      <div class="callout warn">
+        <span class="c-title">Only retry idempotent calls</span>
+        Retrying a non-idempotent POST can create duplicates. Make operations idempotent (idempotency keys) before retrying them, and combine retry with a circuit breaker so you don't retry into a dead service.
+      </div>
+
+      <h2>API versioning in microservices</h2>
+      <p>Services evolve independently, so versioning is essential to avoid breaking consumers. The approach is identical to the Web API <a href="api-versioning.html">API Versioning</a> lesson — URL path versioning is the common default:</p>
+      <pre><code class="language-csharp">builder.Services.AddApiVersioning(o =&gt;
+{
+    o.DefaultApiVersion = new ApiVersion(1, 0);
+    o.AssumeDefaultVersionWhenUnspecified = true;
+    o.ReportApiVersions = true;
+    o.ApiVersionReader = new UrlSegmentApiVersionReader();
+}).AddApiExplorer(o =&gt; { o.GroupNameFormat = "'v'VVV"; o.SubstituteApiVersionInUrl = true; });
+
+[ApiVersion(1.0)]
+[ApiVersion(2.0)]
+[Route("api/v{version:apiVersion}/products")]
+public class ProductsController : ControllerBase { }</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Contract discipline</span>
+        Treat each version as a contract. Add fields in a backward-compatible way; only bump the major version for breaking changes, deprecate old versions with a timeline, and keep the gateway routing both until consumers migrate.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

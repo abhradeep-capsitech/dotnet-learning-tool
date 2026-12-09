@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Versioning — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="api-versioning">
+  <main class="main">
+    <div class="content">
+      <h1>API Versioning</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Evolve your API without breaking existing clients.</div>
+
+      <h2>Why version?</h2>
+      <p>Once clients depend on your API, you can't freely change its shape. <strong>Versioning</strong> lets you ship breaking changes (v2) while v1 keeps working. The community library <code>Asp.Versioning.*</code> handles this cleanly.</p>
+      <pre><code class="language-bash">dotnet add package Asp.Versioning.Mvc
+dotnet add package Asp.Versioning.Mvc.ApiExplorer</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddApiVersioning(options =&gt;
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;    // adds api-supported-versions header
+    options.ApiVersionReader = ApiVersionReader.Combine(
+        new UrlSegmentApiVersionReader(),
+        new QueryStringApiVersionReader("api-version"),
+        new HeaderApiVersionReader("X-Api-Version"),
+        new MediaTypeApiVersionReader("v"));
+}).AddApiExplorer(o =&gt;
+{
+    o.GroupNameFormat = "'v'VVV";
+    o.SubstituteApiVersionInUrl = true;
+});</code></pre>
+
+      <h2>1. URL path versioning (most common)</h2>
+      <pre><code class="language-csharp">[ApiController]
+[ApiVersion(1.0)]
+[ApiVersion(2.0)]
+[Route("api/v{version:apiVersion}/[controller]")]
+public class ProductsController : ControllerBase
+{
+    [HttpGet, MapToApiVersion(1.0)]
+    public IActionResult GetV1() =&gt; Ok("v1");          // GET api/v1/products
+
+    [HttpGet, MapToApiVersion(2.0)]
+    public IActionResult GetV2() =&gt; Ok("v2");          // GET api/v2/products
+}</code></pre>
+
+      <h2>2. Query string versioning</h2>
+      <pre><code class="language-bash">GET /api/products?api-version=2.0</code></pre>
+
+      <h2>3. Header versioning</h2>
+      <pre><code class="language-bash">GET /api/products
+X-Api-Version: 2.0</code></pre>
+
+      <h2>4. Media type versioning</h2>
+      <pre><code class="language-bash">GET /api/products
+Accept: application/json;v=2.0</code></pre>
+
+      <h2>Comparison</h2>
+      <table>
+        <thead><tr><th>Strategy</th><th>Pros</th><th>Cons</th></tr></thead>
+        <tbody>
+          <tr><td>URL path</td><td>Explicit, cache-friendly, easy to test in a browser</td><td>"Pollutes" the URL</td></tr>
+          <tr><td>Query string</td><td>Simple, URL stays clean</td><td>Easy to forget; less visible</td></tr>
+          <tr><td>Header</td><td>Clean URLs</td><td>Not visible/testable in a browser</td></tr>
+          <tr><td>Media type</td><td>"Purest" REST (content negotiation)</td><td>Most complex for clients</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout tip">
+        <span class="c-title">Recommendation</span>
+        <strong>URL path versioning</strong> is the pragmatic default — explicit, discoverable, and cache-friendly. Deprecate old versions with <code>[ApiVersion(1.0, Deprecated = true)]</code> and communicate timelines to consumers.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

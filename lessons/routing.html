@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Routing — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="routing">
+  <main class="main">
+    <div class="content">
+      <h1>Routing, Route Parameters, Constraints &amp; Tokens</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> How URLs map to your action methods.</div>
+
+      <p><strong>Routing</strong> matches an incoming request's URL to a controller action. Web APIs use <strong>attribute routing</strong> — routes are declared with attributes directly on controllers and actions (required when using <code>[ApiController]</code>).</p>
+
+      <h2>Basic attribute routing</h2>
+      <pre><code class="language-csharp">[ApiController]
+[Route("api/[controller]")]        // [controller] token -&gt; "products"
+public class ProductsController : ControllerBase
+{
+    [HttpGet]                      // GET  api/products
+    public IActionResult GetAll() =&gt; Ok();
+
+    [HttpGet("{id}")]              // GET  api/products/5
+    public IActionResult Get(int id) =&gt; Ok(id);
+
+    [HttpGet("featured")]          // GET  api/products/featured
+    public IActionResult Featured() =&gt; Ok();
+}</code></pre>
+
+      <h2>Route parameters &amp; query strings</h2>
+      <p><strong>Route parameters</strong> are part of the path (<code>{id}</code>); <strong>query strings</strong> come after <code>?</code> and are great for optional filters.</p>
+      <pre><code class="language-csharp">// GET api/products/5
+[HttpGet("{id}")]
+public IActionResult Get(int id) =&gt; Ok(id);
+
+// GET api/products/search?name=key&amp;page=2&amp;size=20
+[HttpGet("search")]
+public IActionResult Search(string name, int page = 1, int size = 10)
+    =&gt; Ok(new { name, page, size });</code></pre>
+      <p>With <code>[ApiController]</code>, simple types bind from the route/query automatically; see <a href="model-binding.html">Model Binding</a> for explicit <code>[FromRoute]</code>/<code>[FromQuery]</code>.</p>
+
+      <h2>Route constraints</h2>
+      <p>Constraints restrict what a parameter will match, and convert the value's type:</p>
+      <pre><code class="language-csharp">[HttpGet("{id:int}")]                  // only integers
+[HttpGet("{id:guid}")]                 // only GUIDs
+[HttpGet("{name:alpha}")]              // letters only
+[HttpGet("{price:decimal}")]
+[HttpGet("{id:int:min(1)}")]           // int &gt;= 1
+[HttpGet("{slug:minlength(3)}")]
+[HttpGet("{code:regex(^[A-Z]{{3}}$)}")] // regex (braces doubled)</code></pre>
+      <table>
+        <thead><tr><th>Constraint</th><th>Matches</th></tr></thead>
+        <tbody>
+          <tr><td><code>int</code>, <code>long</code>, <code>bool</code>, <code>guid</code>, <code>datetime</code>, <code>decimal</code></td><td>That type</td></tr>
+          <tr><td><code>alpha</code></td><td>Letters a–z</td></tr>
+          <tr><td><code>min(n)</code>, <code>max(n)</code>, <code>range(a,b)</code></td><td>Numeric bounds</td></tr>
+          <tr><td><code>minlength(n)</code>, <code>maxlength(n)</code>, <code>length(n)</code></td><td>String length</td></tr>
+          <tr><td><code>regex(...)</code></td><td>A pattern</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <span class="c-title">Why constraints?</span>
+        They let you overload the same URL by type — <code>GET /products/5</code> (int) and <code>GET /products/abc</code> (string) can hit different actions — and reject malformed URLs with a 404 before your code runs.
+      </div>
+
+      <h2>Token replacement</h2>
+      <p>Tokens in <code>[]</code> are substituted from metadata, keeping routes DRY:</p>
+      <ul>
+        <li><code>[controller]</code> → controller name without "Controller"</li>
+        <li><code>[action]</code> → action method name</li>
+      </ul>
+      <pre><code class="language-csharp">[Route("api/[controller]/[action]")]
+public class ReportsController : ControllerBase
+{
+    [HttpGet] public IActionResult Monthly() =&gt; Ok();  // api/reports/monthly
+    [HttpGet] public IActionResult Yearly()  =&gt; Ok();  // api/reports/yearly
+}</code></pre>
+
+      <h2>Route prefix</h2>
+      <p>The controller-level <code>[Route]</code> acts as a prefix for all actions. Use a leading <code>/</code> on an action to override and start from the root:</p>
+      <pre><code class="language-csharp">[Route("api/[controller]")]
+public class OrdersController : ControllerBase
+{
+    [HttpGet]            public IActionResult All() =&gt; Ok();      // api/orders
+    [HttpGet("~/health")]public IActionResult Health() =&gt; Ok();   // /health  (prefix bypassed)
+}</code></pre>
+
+      <h2>Multiple URLs for one action</h2>
+      <pre><code class="language-csharp">[HttpGet("all")]
+[HttpGet("list")]
+public IActionResult GetAll() =&gt; Ok();   // both api/products/all and .../list</code></pre>
+
+      <h2>How routing works (pipeline)</h2>
+      <ol>
+        <li><code>UseRouting</code> matches the request to an endpoint and stores it on <code>HttpContext</code>.</li>
+        <li>Middleware in between (e.g. <code>UseAuthorization</code>) can inspect the chosen endpoint.</li>
+        <li><code>MapControllers</code> (endpoint middleware) executes the matched action.</li>
+      </ol>
+      <p>If no route matches, the framework returns <strong>404</strong>. If the path matches but the verb doesn't, you get <strong>405 Method Not Allowed</strong>.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

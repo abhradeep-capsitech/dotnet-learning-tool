@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web API Interview Questions — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="interview-questions">
+  <main class="main">
+    <div class="content">
+      <h1>Web API Interview Questions &amp; Answers</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Quick-reference Q&amp;A across basic, intermediate &amp; advanced.</div>
+
+      <h2>Basic</h2>
+      <p><strong>Q: What is ASP.NET Core Web API?</strong><br>A cross-platform framework for building HTTP services that return data (usually JSON), consumed by SPAs, mobile apps, and other services.</p>
+      <p><strong>Q: REST?</strong><br>An architectural style using resources (URLs), standard HTTP verbs, statelessness, and a uniform interface.</p>
+      <p><strong>Q: <code>ControllerBase</code> vs <code>Controller</code>?</strong><br><code>ControllerBase</code> = API essentials (no views). <code>Controller</code> adds Razor/View support for MVC.</p>
+      <p><strong>Q: What does <code>[ApiController]</code> do?</strong><br>Automatic model-validation 400s, binding-source inference, attribute-routing requirement, and ProblemDetails errors.</p>
+      <p><strong>Q: Role of <code>Program.cs</code>?</strong><br>Registers services (DI) and configures the middleware pipeline; the app's entry point.</p>
+
+      <h2>Intermediate</h2>
+      <p><strong>Q: DI lifetimes?</strong><br><em>Transient</em> (per request-for-service), <em>Scoped</em> (per HTTP request), <em>Singleton</em> (app lifetime). Don't inject scoped into singleton.</p>
+      <p><strong>Q: Middleware vs Filters?</strong><br>Middleware works on the raw HTTP pipeline for all requests. Filters run inside MVC with action context (auth, action, result, exception, resource).</p>
+      <p><strong>Q: Model binding vs validation?</strong><br>Binding maps request data to parameters; validation checks the bound model (Data Annotations / FluentValidation).</p>
+      <p><strong>Q: <code>IActionResult</code> vs <code>ActionResult&lt;T&gt;</code>?</strong><br>The latter declares the success type (better OpenAPI) while still allowing status-code results.</p>
+      <p><strong>Q: PUT vs PATCH?</strong><br>PUT replaces the whole resource (idempotent); PATCH applies a partial update.</p>
+      <p><strong>Q: How does JWT auth work?</strong><br>Server issues a signed token with claims; client sends it as a Bearer header; server validates signature/expiry without server-side session.</p>
+      <p><strong>Q: 401 vs 403?</strong><br>401 = not authenticated; 403 = authenticated but not authorized.</p>
+
+      <h2>Advanced</h2>
+      <p><strong>Q: How do you prevent the N+1 query problem?</strong><br>Use eager loading (<code>Include</code>) or projection (<code>Select</code>) instead of lazy loading in loops.</p>
+      <p><strong>Q: AsNoTracking — when and why?</strong><br>For read-only queries; skips change tracking for better performance and lower memory.</p>
+      <p><strong>Q: How do you handle exceptions globally?</strong><br><code>UseExceptionHandler</code> + <code>AddProblemDetails</code> (or <code>IExceptionHandler</code>), or an exception filter for action-level context.</p>
+      <p><strong>Q: Idempotency in POST?</strong><br>POST isn't idempotent by default; use an idempotency key (client-supplied) stored server-side to dedupe retries.</p>
+      <p><strong>Q: API versioning strategies?</strong><br>URL path, query string, header, media type. URL path is the common default.</p>
+      <p><strong>Q: Scaling caching across servers?</strong><br>Use a distributed cache (Redis) instead of in-memory, since in-memory is per-instance.</p>
+      <p><strong>Q: How do you secure a signing key / secrets?</strong><br>User Secrets in dev; environment variables or a key vault in production — never in source.</p>
+      <p><strong>Q: Minimal API vs Controllers — when?</strong><br>Minimal for small services/microservices; controllers for large APIs needing structure.</p>
+      <p><strong>Q: How do you make an API resilient to downstream failures?</strong><br>Timeouts, retries with backoff, and circuit breakers (<code>Microsoft.Extensions.Http.Resilience</code> / Polly).</p>
+
+      <div class="callout tip">
+        <span class="c-title">How to use this</span>
+        Don't memorize — be able to <em>explain and demonstrate</em>. For each answer, know the "why" and sketch a small code example; every topic here links back to a full lesson in this hub.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

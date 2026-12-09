@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Gateway (Ocelot & YARP) — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ms-api-gateway">
+  <main class="main">
+    <div class="content">
+      <h1>API Gateway (Ocelot &amp; YARP)</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> One front door for many services.</div>
+
+      <h2>Why a gateway?</h2>
+      <p>Clients shouldn't call dozens of services directly. An <strong>API Gateway</strong> is a single entry point that routes requests to the right service and centralizes cross-cutting concerns:</p>
+      <ul>
+        <li>Routing &amp; request forwarding</li>
+        <li>Authentication / authorization (validate JWT once)</li>
+        <li>Rate limiting &amp; throttling</li>
+        <li>Response aggregation (combine several services into one response)</li>
+        <li>Caching, compression, logging, load balancing</li>
+      </ul>
+
+      <h2>Option A — Ocelot</h2>
+      <pre><code class="language-bash">dotnet add package Ocelot</code></pre>
+      <pre><code class="language-csharp">// Program.cs
+builder.Configuration.AddJsonFile("ocelot.json");
+builder.Services.AddOcelot(builder.Configuration);
+var app = builder.Build();
+await app.UseOcelot();
+app.Run();</code></pre>
+      <pre><code class="language-json">// ocelot.json — route /gateway/users/* to the User service
+{
+  "Routes": [
+    {
+      "UpstreamPathTemplate": "/gateway/users/{everything}",
+      "UpstreamHttpMethod": [ "GET", "POST" ],
+      "DownstreamPathTemplate": "/api/users/{everything}",
+      "DownstreamScheme": "https",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 7001 } ],
+      "RateLimitOptions": { "EnableRateLimiting": true, "Period": "1s", "Limit": 5 },
+      "FileCacheOptions": { "TtlSeconds": 15 }
+    }
+  ],
+  "GlobalConfiguration": { "BaseUrl": "https://localhost:7000" }
+}</code></pre>
+
+      <h3>JWT at the gateway</h3>
+      <pre><code class="language-csharp">builder.Services.AddAuthentication()
+    .AddJwtBearer("GatewayKey", o =&gt; { /* token validation params */ });</code></pre>
+      <pre><code class="language-json">// per-route, inside ocelot.json
+"AuthenticationOptions": { "AuthenticationProviderKey": "GatewayKey" }</code></pre>
+
+      <h3>Response aggregation</h3>
+      <p>Ocelot can fan out to multiple routes and merge responses into one payload — e.g. combine <code>user</code> + <code>orders</code> for a profile screen — reducing client round-trips.</p>
+
+      <h2>Option B — YARP (recommended for new .NET)</h2>
+      <p><strong>YARP</strong> (Yet Another Reverse Proxy) is Microsoft's high-performance, code-first reverse proxy. It's the modern default for .NET gateways.</p>
+      <pre><code class="language-bash">dotnet add package Yarp.ReverseProxy</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddReverseProxy()
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapReverseProxy();
+app.Run();</code></pre>
+      <pre><code class="language-json">// appsettings.json
+"ReverseProxy": {
+  "Routes": {
+    "users": {
+      "ClusterId": "users",
+      "Match": { "Path": "/gateway/users/{**catch-all}" },
+      "Transforms": [ { "PathPattern": "/api/users/{**catch-all}" } ]
+    }
+  },
+  "Clusters": {
+    "users": {
+      "Destinations": { "d1": { "Address": "https://localhost:7001/" } },
+      "LoadBalancingPolicy": "RoundRobin"
+    }
+  }
+}</code></pre>
+
+      <h3>YARP cross-cutting features</h3>
+      <ul>
+        <li><strong>Rate limiting</strong> — compose with built-in <code>UseRateLimiter()</code> middleware.</li>
+        <li><strong>Response compression &amp; caching</strong> — standard ASP.NET Core middleware in the proxy pipeline.</li>
+        <li><strong>Transforms</strong> — rewrite paths, headers, query strings.</li>
+        <li><strong>Health checks &amp; load balancing</strong> — across cluster destinations.</li>
+      </ul>
+
+      <h2>Ocelot vs YARP</h2>
+      <table>
+        <thead><tr><th></th><th>Ocelot</th><th>YARP</th></tr></thead>
+        <tbody>
+          <tr><td>Config</td><td>JSON-driven, batteries included</td><td>Code + config, composable</td></tr>
+          <tr><td>Performance</td><td>Good</td><td>Excellent (Microsoft, high-perf)</td></tr>
+          <tr><td>Aggregation</td><td>Built-in</td><td>DIY via middleware</td></tr>
+          <tr><td>Momentum</td><td>Mature</td><td>Actively invested by Microsoft</td></tr>
+        </tbody>
+      </table>
+      <div class="callout tip">
+        <span class="c-title">Pick</span>
+        For new .NET systems, <strong>YARP</strong> is the recommended gateway — fast, flexible, and first-party. Choose Ocelot if you want JSON-only config and built-in aggregation with minimal code.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

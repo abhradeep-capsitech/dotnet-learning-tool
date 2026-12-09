@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTTP Status Codes — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="http-status-codes">
+  <main class="main">
+    <div class="content">
+      <h1>HTTP Status Codes (1xx–5xx)</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Every code the course covers, consolidated with the helper that returns it.</div>
+
+      <p>Status codes tell the client what happened. Returning the <em>right</em> one is a core part of a well-designed REST API. They fall into five families.</p>
+
+      <h2>1xx — Informational</h2>
+      <p>Interim responses; rarely set by hand. <strong>100 Continue</strong> (server is ready for the request body), <strong>101 Switching Protocols</strong> (e.g. upgrading to WebSockets). The framework handles these.</p>
+
+      <h2>2xx — Success</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Meaning</th><th>Helper</th></tr></thead>
+        <tbody>
+          <tr><td><strong>200 OK</strong></td><td>Request succeeded, body returned</td><td><code>Ok(obj)</code></td></tr>
+          <tr><td><strong>201 Created</strong></td><td>New resource created; <code>Location</code> header set</td><td><code>CreatedAtAction(...)</code> / <code>Created(...)</code></td></tr>
+          <tr><td><strong>202 Accepted</strong></td><td>Accepted for async processing, not done yet</td><td><code>Accepted(...)</code></td></tr>
+          <tr><td><strong>204 No Content</strong></td><td>Success, no body (typical for PUT/DELETE)</td><td><code>NoContent()</code></td></tr>
+        </tbody>
+      </table>
+      <pre><code class="language-csharp">[HttpPost]
+public ActionResult&lt;Product&gt; Create(ProductDto dto)
+{
+    var p = _service.Add(dto);
+    return CreatedAtAction(nameof(GetById), new { id = p.Id }, p);  // 201 + Location
+}</code></pre>
+
+      <h2>3xx — Redirection</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Meaning</th><th>Helper</th></tr></thead>
+        <tbody>
+          <tr><td><strong>301 Moved Permanently</strong></td><td>Resource has a new permanent URL</td><td><code>RedirectPermanent(url)</code></td></tr>
+          <tr><td><strong>302 Found</strong></td><td>Temporary redirect</td><td><code>Redirect(url)</code></td></tr>
+          <tr><td><strong>304 Not Modified</strong></td><td>Cached copy still valid (ETag/If-None-Match)</td><td>Caching layer</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4xx — Client errors</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Meaning</th><th>Helper</th></tr></thead>
+        <tbody>
+          <tr><td><strong>400 Bad Request</strong></td><td>Malformed / invalid input</td><td><code>BadRequest(err)</code></td></tr>
+          <tr><td><strong>401 Unauthorized</strong></td><td>Missing/invalid authentication</td><td><code>Unauthorized()</code></td></tr>
+          <tr><td><strong>403 Forbidden</strong></td><td>Authenticated but not permitted</td><td><code>Forbid()</code></td></tr>
+          <tr><td><strong>404 Not Found</strong></td><td>Resource doesn't exist</td><td><code>NotFound()</code></td></tr>
+          <tr><td><strong>405 Method Not Allowed</strong></td><td>Verb not supported on this URL</td><td>Framework / routing</td></tr>
+          <tr><td><strong>409 Conflict</strong></td><td>Conflict with current state</td><td><code>Conflict(err)</code></td></tr>
+          <tr><td><strong>422 Unprocessable</strong></td><td>Valid syntax, failed semantic rules</td><td><code>UnprocessableEntity(err)</code></td></tr>
+          <tr><td><strong>429 Too Many Requests</strong></td><td>Rate limit exceeded</td><td>Rate-limiting middleware</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <span class="c-title">401 vs 403</span>
+        <strong>401</strong> = "I don't know who you are" (authenticate). <strong>403</strong> = "I know who you are, but you can't do this" (authorization).
+      </div>
+
+      <h2>5xx — Server errors</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><strong>500 Internal Server Error</strong></td><td>Unhandled exception on the server</td></tr>
+          <tr><td><strong>501 Not Implemented</strong></td><td>Feature not supported</td></tr>
+          <tr><td><strong>502 Bad Gateway</strong></td><td>Bad response from an upstream server</td></tr>
+          <tr><td><strong>503 Service Unavailable</strong></td><td>Overloaded or down for maintenance</td></tr>
+          <tr><td><strong>504 Gateway Timeout</strong></td><td>Upstream server timed out</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Configure allowed methods globally</h2>
+      <p>Restrict verbs across the app with CORS, or return 405 for unsupported verbs. A quick global filter example:</p>
+      <pre><code class="language-csharp">builder.Services.AddControllers(options =&gt;
+{
+    // example: reject TRACE/CONNECT etc. via a custom convention or middleware
+});</code></pre>
+
+      <h2>Returning consistent errors (ProblemDetails)</h2>
+      <p>With <code>[ApiController]</code>, errors use RFC 9457 <code>ProblemDetails</code>. Produce one explicitly with <code>Problem()</code>:</p>
+      <pre><code class="language-csharp">return Problem(
+    title: "Payment failed",
+    detail: "The card was declined.",
+    statusCode: StatusCodes.Status402PaymentRequired);</code></pre>
+      <p>Register global problem details once to cover unhandled exceptions too:</p>
+      <pre><code class="language-csharp">builder.Services.AddProblemDetails();
+// ...
+app.UseExceptionHandler();   // turns unhandled exceptions into 500 ProblemDetails</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Design tip</span>
+        Pick the most specific code: 201 for creates, 204 for empty success, 400 for bad input, 404 for missing, 409 for conflicts, 401/403 for auth. Reserve 500 for <em>unexpected</em> failures — don't use it for predictable client errors.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

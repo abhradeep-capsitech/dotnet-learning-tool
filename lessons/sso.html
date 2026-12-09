@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Single Sign-On (SSO) — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="sso">
+  <main class="main">
+    <div class="content">
+      <h1>Single Sign-On (SSO)</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> One login across multiple applications.</div>
+
+      <h2>What is SSO?</h2>
+      <p><strong>Single Sign-On</strong> lets a user authenticate once with a central <strong>authentication server</strong> and then access multiple applications (resource servers / clients) without logging in again. It's built on <strong>OAuth 2.0</strong> and <strong>OpenID Connect (OIDC)</strong>.</p>
+
+      <h2>The actors</h2>
+      <table>
+        <thead><tr><th>Role</th><th>Responsibility</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Authentication / Identity Server</strong></td><td>Authenticates users, issues tokens (the central authority)</td></tr>
+          <tr><td><strong>Resource Server (API)</strong></td><td>Protects data; validates access tokens</td></tr>
+          <tr><td><strong>Client apps</strong></td><td>MVC/SPA/mobile apps that redirect users to the auth server to sign in</td></tr>
+        </tbody>
+      </table>
+
+      <h2>The OIDC flow (authorization code)</h2>
+      <ol>
+        <li>User visits Client App 1 → not signed in → redirected to the auth server.</li>
+        <li>User authenticates once at the auth server (a session cookie is set there).</li>
+        <li>Auth server redirects back with an authorization code; the client exchanges it for an <strong>ID token</strong> + <strong>access token</strong>.</li>
+        <li>User later visits Client App 2 → redirected to the auth server → the existing session means <strong>no new login</strong> → straight back with tokens.</li>
+        <li>Client apps call the resource server (API) with the access token.</li>
+      </ol>
+
+      <h2>Resource server (API) — validate tokens</h2>
+      <pre><code class="language-csharp">builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =&gt;
+    {
+        options.Authority = "https://auth.example.com";  // the identity server
+        options.Audience  = "shop-api";
+        // keys are fetched automatically from the Authority's discovery document
+    });</code></pre>
+
+      <h2>Client app (ASP.NET Core MVC) — sign in via OIDC</h2>
+      <pre><code class="language-csharp">builder.Services.AddAuthentication(options =&gt;
+{
+    options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+})
+.AddCookie()
+.AddOpenIdConnect(options =&gt;
+{
+    options.Authority = "https://auth.example.com";
+    options.ClientId = "client-app-1";
+    options.ClientSecret = builder.Configuration["Oidc:Secret"];
+    options.ResponseType = "code";
+    options.Scope.Add("openid");
+    options.Scope.Add("profile");
+    options.Scope.Add("shop-api");           // request API access
+    options.SaveTokens = true;
+});</code></pre>
+
+      <h2>Building the identity server</h2>
+      <p>You rarely build an OAuth2/OIDC server from scratch. Use a battle-tested product:</p>
+      <ul>
+        <li><strong>Duende IdentityServer</strong> — the successor to IdentityServer4 (commercial license; free for small/dev use).</li>
+        <li><strong>OpenIddict</strong> — free, open-source OIDC server for ASP.NET Core.</li>
+        <li><strong>Microsoft Entra ID</strong>, <strong>Keycloak</strong>, <strong>Auth0</strong>, <strong>Okta</strong> — hosted/managed providers.</li>
+      </ul>
+
+      <div class="callout tip">
+        <span class="c-title">Takeaway</span>
+        SSO = centralize authentication in one identity server; every app trusts its tokens. For most teams the right move is to adopt an existing identity provider (Entra ID, Keycloak, Auth0, or OpenIddict) rather than writing your own.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

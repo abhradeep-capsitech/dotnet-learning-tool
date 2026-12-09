@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>File/Media Storage Service — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="media-storage">
+  <main class="main">
+    <div class="content">
+      <h1>Project: File/Media Storage Service</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Big payloads done right: streaming uploads, pre-signed URLs, async processing, CDN.</div>
+
+      <p>A media service stores and serves user files (images, video, documents). The interesting problems are <strong>moving large bytes without killing your API</strong>, <strong>serving at scale via a CDN</strong>, and <strong>processing asynchronously</strong>. Metadata is trivial; the data plane is the challenge.</p>
+
+      <h2>The golden rule: don't proxy large files through your API</h2>
+      <p>Buffering a 2 GB upload in your Web API wastes memory and ties up threads. Two techniques avoid it: <strong>streaming</strong> and (better) <strong>pre-signed URLs</strong> that let clients talk directly to blob storage.</p>
+
+      <h2>Pattern A — pre-signed (direct-to-storage) uploads</h2>
+      <p>Your API never touches the bytes. It issues a short-lived, scoped URL; the client PUTs directly to S3/Azure Blob/GCS.</p>
+      <pre><code class="language-bash">1. Client: POST /uploads  { fileName, contentType, size }
+2. API:    validate -&gt; create a pending record -&gt; return a pre-signed PUT URL + blobKey
+3. Client: PUT &lt;presigned-url&gt;  (bytes go straight to storage)
+4. Client: POST /uploads/{id}/complete
+5. API:    verify blob exists + size/type -&gt; mark Ready -&gt; enqueue processing</code></pre>
+      <pre><code class="language-csharp">// Azure Blob SAS example
+app.MapPost("/uploads", (CreateUpload req, IBlobService blobs, AppDbContext db) =&gt;
+{
+    if (!Allowed(req.ContentType)) return Results.BadRequest("Unsupported type");
+    if (req.Size &gt; MaxBytes)       return Results.BadRequest("Too large");
+
+    var key = $"{Guid.NewGuid():N}/{req.FileName}";
+    var record = new MediaAsset { Key = key, Status = AssetStatus.Pending,
+                                  ContentType = req.ContentType, Size = req.Size };
+    db.Add(record);
+    // SAS valid 15 min, write-only
+    var url = blobs.CreateUploadSas(key, TimeSpan.FromMinutes(15));
+    return Results.Ok(new { id = record.Id, uploadUrl = url, key });
+});</code></pre>
+      <div class="callout tip">
+        <span class="c-title">Why this is the senior choice</span>
+        Offloading transfer to object storage means your API stays tiny and stateless, scales independently of payload size, and you pay storage/CDN for bandwidth instead of app compute.
+      </div>
+
+      <h2>Pattern B — streamed uploads through the API</h2>
+      <p>When you must receive via your API (e.g. transform on ingest), stream to disk/storage without full buffering. Disable form-value model binding and read the multipart stream.</p>
+      <pre><code class="language-csharp">[HttpPost("stream")]
+[DisableRequestSizeLimit]
+[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+public async Task&lt;IActionResult&gt; Upload()
+{
+    var reader = new MultipartReader(
+        MediaTypeHeaderValue.Parse(Request.ContentType).Boundary.Value!, Request.Body);
+
+    var section = await reader.ReadNextSectionAsync();
+    while (section is not null)
+    {
+        if (ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var cd)
+            && cd.FileName.HasValue)
+        {
+            await _blobs.UploadStreamAsync(cd.FileName.Value!, section.Body); // pipe, no buffer
+        }
+        section = await reader.ReadNextSectionAsync();
+    }
+    return Ok();
+}</code></pre>
+      <p>For very large files, support <strong>chunked/resumable</strong> uploads (client splits into parts; server/storage assembles) so a dropped connection doesn't restart from zero.</p>
+
+      <h2>A storage abstraction</h2>
+      <p>Hide the provider behind an interface so you can swap Azure/S3/local without touching callers.</p>
+      <pre><code class="language-csharp">public interface IBlobService
+{
+    string CreateUploadSas(string key, TimeSpan ttl);
+    string CreateDownloadSas(string key, TimeSpan ttl);
+    Task UploadStreamAsync(string key, Stream content);
+    Task&lt;Stream&gt; OpenReadAsync(string key);
+    Task&lt;bool&gt; ExistsAsync(string key);
+}
+// implementations: AzureBlobService, S3BlobService, LocalDiskBlobService (dev)</code></pre>
+
+      <h2>Async processing (thumbnails, transcoding, virus scan)</h2>
+      <p>Never process on the request thread. On "complete", enqueue a job; a background worker does the heavy lifting and updates status.</p>
+      <pre><code class="language-csharp">// worker reacts to "UploadCompleted"
+public async Task Handle(UploadCompleted e)
+{
+    await using var src = await _blobs.OpenReadAsync(e.Key);
+    foreach (var size in new[] { 128, 512, 1024 })
+    {
+        using var img = await Image.LoadAsync(src);        // SixLabors.ImageSharp
+        img.Mutate(x =&gt; x.Resize(size, 0));
+        await _blobs.UploadStreamAsync($"{e.Key}.{size}.webp", await ToStream(img));
+        src.Position = 0;
+    }
+    await _store.MarkReadyAsync(e.AssetId);
+}</code></pre>
+
+      <h2>Serving &amp; the CDN</h2>
+      <ul>
+        <li>Serve via a <strong>CDN</strong> in front of storage (CloudFront/Azure CDN) — edge-cached, low latency, offloads bandwidth.</li>
+        <li>For private files, issue <strong>short-lived pre-signed download URLs</strong> (authorize in your API, then redirect to the signed URL).</li>
+        <li>Set <code>Cache-Control</code> and use content-hash keys so immutable assets cache forever.</li>
+        <li>Support HTTP <strong>range requests</strong> for video seeking (storage/CDN handle this natively).</li>
+      </ul>
+
+      <h2>Integrity &amp; dedup</h2>
+      <p>Key blobs by <strong>content hash</strong> (SHA-256). Identical uploads collapse to one blob (dedupe), and you can verify integrity on completion. Validate the <em>actual</em> content type (magic bytes), not just the client-sent header.</p>
+
+      <h2>Senior-level talking points</h2>
+      <ul>
+        <li>Keep the <strong>control plane</strong> (your API: metadata, authz, signing) separate from the <strong>data plane</strong> (bytes: storage + CDN).</li>
+        <li>Pre-signed URLs make the API stateless and bandwidth-free; prefer them over proxying.</li>
+        <li>All transformation is <strong>async</strong>; the upload returns fast and status transitions Pending → Ready.</li>
+        <li>Validate size/type/magic-bytes; cap with quotas; scan untrusted files.</li>
+        <li>Content-hash keys give dedupe, integrity, and infinite cacheability.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

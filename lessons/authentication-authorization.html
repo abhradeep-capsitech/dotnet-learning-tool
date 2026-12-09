@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authentication & Authorization — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="authentication-authorization">
+  <main class="main">
+    <div class="content">
+      <h1>Authentication &amp; Authorization</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Who you are vs what you're allowed to do.</div>
+
+      <h2>Two different things</h2>
+      <ul>
+        <li><strong>Authentication</strong> — <em>who are you?</em> Verifying identity (credentials, token). Failure → <strong>401</strong>.</li>
+        <li><strong>Authorization</strong> — <em>what can you do?</em> Checking permissions. Failure → <strong>403</strong>.</li>
+      </ul>
+
+      <h2>The pipeline</h2>
+      <pre><code class="language-csharp">app.UseAuthentication();   // establishes HttpContext.User
+app.UseAuthorization();    // enforces [Authorize] policies
+app.MapControllers();</code></pre>
+      <p>Protect endpoints with attributes:</p>
+      <pre><code class="language-csharp">[Authorize]                       // any authenticated user
+public class OrdersController : ControllerBase
+{
+    [AllowAnonymous]              // opt a single action back out
+    [HttpGet("public")] public IActionResult Public() =&gt; Ok();
+
+    [Authorize(Roles = "Admin")]  // role-based
+    [HttpDelete("{id}")] public IActionResult Delete(int id) =&gt; Ok();
+}</code></pre>
+
+      <h2>Claims &amp; the user principal</h2>
+      <p>After authentication, <code>HttpContext.User</code> is a <code>ClaimsPrincipal</code> carrying claims (id, name, role, custom data):</p>
+      <pre><code class="language-csharp">var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+var isAdmin = User.IsInRole("Admin");
+var email = User.FindFirstValue(ClaimTypes.Email);</code></pre>
+
+      <h2>Authentication schemes</h2>
+      <p>ASP.NET Core supports pluggable schemes. For Web APIs the common ones are:</p>
+      <ul>
+        <li><strong>JWT Bearer</strong> — the standard for stateless APIs (see <a href="jwt-authentication.html">JWT</a>).</li>
+        <li><strong>Basic</strong> — username:password in a header (simple, use only over HTTPS).</li>
+        <li><strong>API key</strong> — a shared key in a header.</li>
+        <li><strong>OAuth2 / OpenID Connect</strong> — delegate to an identity provider (Entra ID, Auth0, Keycloak).</li>
+      </ul>
+
+      <h2>Basic authentication (custom handler)</h2>
+      <p>Basic auth sends <code>Authorization: Basic base64(user:pass)</code>. Implement an <code>AuthenticationHandler</code>:</p>
+      <pre><code class="language-csharp">public class BasicAuthHandler(IOptionsMonitor&lt;AuthenticationSchemeOptions&gt; o,
+    ILoggerFactory l, UrlEncoder e, IUserService users)
+    : AuthenticationHandler&lt;AuthenticationSchemeOptions&gt;(o, l, e)
+{
+    protected override async Task&lt;AuthenticateResult&gt; HandleAuthenticateAsync()
+    {
+        if (!Request.Headers.ContainsKey("Authorization"))
+            return AuthenticateResult.Fail("Missing header");
+
+        var header = AuthenticationHeaderValue.Parse(Request.Headers.Authorization!);
+        var bytes = Convert.FromBase64String(header.Parameter!);
+        var parts = Encoding.UTF8.GetString(bytes).Split(':', 2);
+
+        var user = await users.ValidateAsync(parts[0], parts[1]);
+        if (user is null) return AuthenticateResult.Fail("Invalid credentials");
+
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Name, user.Username),
+            new Claim(ClaimTypes.Role, user.Role)      // enables role-based auth
+        };
+        var identity = new ClaimsIdentity(claims, Scheme.Name);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name);
+        return AuthenticateResult.Success(ticket);
+    }
+}</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddAuthentication("Basic")
+    .AddScheme&lt;AuthenticationSchemeOptions, BasicAuthHandler&gt;("Basic", null);</code></pre>
+
+      <h2>Authorization policies</h2>
+      <p>Beyond roles, define reusable <strong>policies</strong> for finer control:</p>
+      <pre><code class="language-csharp">builder.Services.AddAuthorization(options =&gt;
+{
+    options.AddPolicy("Over18", p =&gt; p.RequireClaim("age", "18", "19", "20"));
+    options.AddPolicy("AdminOnly", p =&gt; p.RequireRole("Admin"));
+});
+
+[Authorize(Policy = "AdminOnly")]
+[HttpGet("reports")] public IActionResult Reports() =&gt; Ok();</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">For real APIs</span>
+        Basic auth is fine for learning/internal tools. For production, use <strong>JWT bearer</strong> tokens (stateless, scalable) or delegate to an OAuth2/OIDC provider — covered next.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EF Core Architecture, DbContext & Entities — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-architecture">
+  <main class="main">
+    <div class="content">
+      <h1>EF Core Architecture, DbContext &amp; Entities</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> How EF Core is put together, and the role of the context.</div>
+
+      <p>This section is a deeper dive into Entity Framework Core than the Web API overview. (The original course covers the classic EF 6; everything here is modernized to <strong>EF Core on .NET 10</strong>.)</p>
+
+      <h2>EF Core architecture</h2>
+      <p>EF Core sits between your code and the database and is built from pluggable layers:</p>
+      <table>
+        <thead><tr><th>Component</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td><strong>DbContext</strong></td><td>Your gateway — session, change tracker, query entry point</td></tr>
+          <tr><td><strong>Model (metadata)</strong></td><td>Entity types, keys, relationships built in <code>OnModelCreating</code></td></tr>
+          <tr><td><strong>Change Tracker</strong></td><td>Tracks entity states to generate INSERT/UPDATE/DELETE</td></tr>
+          <tr><td><strong>Query Pipeline</strong></td><td>Translates LINQ → SQL via the provider</td></tr>
+          <tr><td><strong>Database Provider</strong></td><td>SQL Server, PostgreSQL, SQLite, etc. — speaks the DB's dialect</td></tr>
+        </tbody>
+      </table>
+
+      <h2>The DbContext class</h2>
+      <p>The <code>DbContext</code> represents a <em>unit of work</em> and a <em>session</em> with the database. It exposes <code>DbSet&lt;T&gt;</code> properties (one per entity/table) and holds the change tracker.</p>
+      <pre><code class="language-csharp">public class SchoolContext : DbContext
+{
+    public SchoolContext(DbContextOptions&lt;SchoolContext&gt; options) : base(options) { }
+
+    public DbSet&lt;Student&gt; Students =&gt; Set&lt;Student&gt;();
+    public DbSet&lt;Course&gt;  Courses  =&gt; Set&lt;Course&gt;();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // configure the model here (keys, relationships, constraints)
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder options)
+    {
+        // optional: provider/connection if not set via DI
+    }
+}</code></pre>
+      <div class="callout">
+        <span class="c-title">Lifetime</span>
+        A <code>DbContext</code> is lightweight and <strong>not thread-safe</strong>. Register it as <strong>Scoped</strong> (one per request). Never share a single context across concurrent requests or hold it as a singleton.
+      </div>
+
+      <h2>DbSet&lt;T&gt;</h2>
+      <p>Each <code>DbSet&lt;T&gt;</code> is a queryable collection mapped to a table. It's your entry point for queries and for adding/removing entities:</p>
+      <pre><code class="language-csharp">var active = await context.Students.Where(s =&gt; s.IsActive).ToListAsync();
+context.Students.Add(newStudent);
+context.Students.Remove(student);</code></pre>
+
+      <h2>Entities &amp; entity types</h2>
+      <p>An <strong>entity</strong> is a POCO class mapped to a table; each instance maps to a row. EF classifies members as:</p>
+      <ul>
+        <li><strong>Scalar properties</strong> — map to columns (<code>string Name</code>, <code>int Age</code>).</li>
+        <li><strong>Navigation properties</strong> — references to related entities (<code>Course Course</code>, <code>List&lt;Enrollment&gt; Enrollments</code>).</li>
+        <li><strong>Keys</strong> — primary key (<code>Id</code>/<code>&lt;Type&gt;Id</code> by convention) and foreign keys.</li>
+        <li><strong>Shadow properties</strong> — exist in the model but not on the class (e.g. a FK EF creates for you).</li>
+        <li><strong>Owned types</strong> — value objects embedded in the owner's table (e.g. an <code>Address</code> owned by <code>Customer</code>).</li>
+      </ul>
+      <pre><code class="language-csharp">public class Student
+{
+    public int Id { get; set; }                       // key (convention)
+    public string Name { get; set; } = "";            // scalar
+    public int GradeId { get; set; }                  // foreign key
+    public Grade Grade { get; set; } = null!;         // navigation (reference)
+    public List&lt;Enrollment&gt; Enrollments { get; set; } = new();  // navigation (collection)
+}</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Owned type example</span>
+        <pre><code class="language-csharp">modelBuilder.Entity&lt;Customer&gt;().OwnsOne(c =&gt; c.Address);
+// Address columns live in the Customers table (Address_Street, Address_City, ...)</code></pre>
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

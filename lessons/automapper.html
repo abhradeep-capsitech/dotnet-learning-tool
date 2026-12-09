@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoMapper — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="automapper">
+  <main class="main">
+    <div class="content">
+      <h1>AutoMapper</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Mapping between entities and DTOs with less boilerplate.</div>
+
+      <p><strong>AutoMapper</strong> is a convention-based object-to-object mapper. Instead of hand-writing <code>new Dto { Name = entity.Name, ... }</code> everywhere, you define mapping profiles once and let it copy matching properties.</p>
+
+      <div class="callout warn">
+        <span class="c-title">Licensing note</span>
+        AutoMapper remains hugely popular, but recent major versions moved to a commercial license for larger organizations (free tier for small use). For a free, high-performance, source-generated alternative, see <a href="mapperly.html">Mapperly</a>. The concepts below apply to both.
+      </div>
+
+      <h2>Setup</h2>
+      <pre><code class="language-bash">dotnet add package AutoMapper</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddAutoMapper(cfg =&gt; { }, typeof(Program).Assembly);</code></pre>
+
+      <h2>Profiles</h2>
+      <pre><code class="language-csharp">public class ProductProfile : Profile
+{
+    public ProductProfile()
+    {
+        CreateMap&lt;Product, ProductResponse&gt;();          // entity -&gt; DTO
+        CreateMap&lt;CreateProductDto, Product&gt;();          // DTO -&gt; entity
+    }
+}</code></pre>
+
+      <h2>Using it</h2>
+      <pre><code class="language-csharp">public class ProductsController(IMapper mapper, AppDbContext db) : ControllerBase
+{
+    [HttpGet]
+    public async Task&lt;IEnumerable&lt;ProductResponse&gt;&gt; Get()
+    {
+        var products = await db.Products.ToListAsync();
+        return mapper.Map&lt;List&lt;ProductResponse&gt;&gt;(products);
+    }
+}</code></pre>
+
+      <h2>Complex &amp; custom mappings</h2>
+      <pre><code class="language-csharp">CreateMap&lt;Product, ProductResponse&gt;()
+    // flatten a nested complex type -&gt; a string
+    .ForMember(d =&gt; d.Category, o =&gt; o.MapFrom(s =&gt; s.Category.Name))
+    // combine fields
+    .ForMember(d =&gt; d.Display,  o =&gt; o.MapFrom(s =&gt; $"{s.Name} (${s.Price})"))
+    // conditional mapping
+    .ForMember(d =&gt; d.Price,    o =&gt; o.Condition(s =&gt; s.Price &gt; 0))
+    // null substitution
+    .ForMember(d =&gt; d.Name,     o =&gt; o.NullSubstitute("Unnamed"))
+    // ignore a property
+    .ForMember(d =&gt; d.Secret,   o =&gt; o.Ignore());</code></pre>
+
+      <h3>Reverse mapping</h3>
+      <pre><code class="language-csharp">CreateMap&lt;Product, ProductResponse&gt;().ReverseMap();  // both directions</code></pre>
+
+      <h2>Projecting straight from EF Core</h2>
+      <p>The most efficient pattern: <code>ProjectTo</code> builds the mapping into the SQL <code>SELECT</code>, so only needed columns are fetched.</p>
+      <pre><code class="language-csharp">var result = await db.Products
+    .ProjectTo&lt;ProductResponse&gt;(mapper.ConfigurationProvider)
+    .ToListAsync();</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Validate your config</span>
+        In tests, call <code>configuration.AssertConfigurationIsValid()</code> to catch unmapped properties early. Keep mappings dumb — put real logic in services, not profiles.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

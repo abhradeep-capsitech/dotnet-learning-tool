@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FluentValidation — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="fluent-validation">
+  <main class="main">
+    <div class="content">
+      <h1>FluentValidation</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Expressive, testable validation that lives outside your models.</div>
+
+      <p><strong>FluentValidation</strong> is a popular library for building strongly-typed validation rules in dedicated classes. It keeps validation logic out of your DTOs and shines for complex, conditional, and reusable rules.</p>
+
+      <h2>Setup</h2>
+      <pre><code class="language-bash">dotnet add package FluentValidation.AspNetCore</code></pre>
+      <pre><code class="language-csharp">builder.Services.AddValidatorsFromAssemblyContaining&lt;Program&gt;();
+builder.Services.AddFluentValidationAutoValidation();  // auto-run on model binding</code></pre>
+
+      <h2>A validator</h2>
+      <pre><code class="language-csharp">public class CreateProductValidator : AbstractValidator&lt;CreateProductDto&gt;
+{
+    public CreateProductValidator()
+    {
+        RuleFor(x =&gt; x.Name)
+            .NotEmpty().WithMessage("Name is required.")
+            .MaximumLength(100);
+
+        RuleFor(x =&gt; x.Price)
+            .GreaterThan(0)
+            .LessThanOrEqualTo(100000);
+
+        RuleFor(x =&gt; x.Sku)
+            .Matches(@"^[A-Z]{3}\d{4}$")
+            .WithMessage("SKU format must be ABC1234.");
+
+        RuleFor(x =&gt; x.CategoryId).GreaterThan(0);
+    }
+}</code></pre>
+      <p>With auto-validation enabled and <code>[ApiController]</code>, a failing request returns <strong>400</strong> with the standard validation problem details — no controller code needed.</p>
+
+      <h2>Conditional rules</h2>
+      <pre><code class="language-csharp">RuleFor(x =&gt; x.DiscountCode)
+    .NotEmpty()
+    .When(x =&gt; x.IsOnSale);                 // only validated when on sale
+
+When(x =&gt; x.ShipInternationally, () =&gt;
+{
+    RuleFor(x =&gt; x.Country).NotEmpty();
+    RuleFor(x =&gt; x.CustomsId).NotEmpty();
+});</code></pre>
+
+      <h2>Custom &amp; async validators</h2>
+      <pre><code class="language-csharp">// custom rule
+RuleFor(x =&gt; x.CheckIn)
+    .Must(d =&gt; d.Date &gt;= DateTime.UtcNow.Date)
+    .WithMessage("Check-in cannot be in the past.");
+
+// async rule — e.g. uniqueness check against the DB
+RuleFor(x =&gt; x.Email)
+    .MustAsync(async (email, ct) =&gt; !await _db.Users.AnyAsync(u =&gt; u.Email == email, ct))
+    .WithMessage("Email already registered.");</code></pre>
+      <p>Async validators let you inject services (a repository/<code>DbContext</code>) into the validator's constructor.</p>
+
+      <h2>Nested &amp; collection validation</h2>
+      <pre><code class="language-csharp">public class OrderValidator : AbstractValidator&lt;OrderDto&gt;
+{
+    public OrderValidator()
+    {
+        RuleFor(x =&gt; x.Customer).SetValidator(new CustomerValidator()); // nested object
+        RuleForEach(x =&gt; x.Items).SetValidator(new OrderItemValidator()); // each item
+        RuleFor(x =&gt; x.Items).NotEmpty().WithMessage("Order needs at least one item.");
+    }
+}</code></pre>
+
+      <h2>Manual validation</h2>
+      <pre><code class="language-csharp">public class ProductsController(IValidator&lt;CreateProductDto&gt; validator) : ControllerBase
+{
+    [HttpPost]
+    public async Task&lt;IActionResult&gt; Create(CreateProductDto dto)
+    {
+        var result = await validator.ValidateAsync(dto);
+        if (!result.IsValid)
+        {
+            result.AddToModelState(ModelState);
+            return ValidationProblem(ModelState);
+        }
+        return Ok();
+    }
+}</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Data Annotations vs FluentValidation</span>
+        Use <a href="data-annotation-validation.html">Data Annotations</a> for simple, declarative rules. Reach for FluentValidation when rules are complex, conditional, need DB/service access, or you want them unit-tested and separate from your DTOs.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

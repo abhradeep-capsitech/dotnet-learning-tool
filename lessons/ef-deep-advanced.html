@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stored Procedures, Views, Transactions & Concurrency — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-advanced">
+  <main class="main">
+    <div class="content">
+      <h1>Stored Procedures, Views, Transactions &amp; Concurrency</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> The advanced data-access toolkit.</div>
+
+      <h2>Stored procedures</h2>
+      <pre><code class="language-csharp">// returns entities
+var students = await context.Students
+    .FromSqlInterpolated($"EXEC GetStudentsByGrade {gradeId}")
+    .ToListAsync();
+
+// non-query proc (INSERT/UPDATE/DELETE)
+await context.Database.ExecuteSqlInterpolatedAsync(
+    $"EXEC ArchiveStudents {cutoff}");</code></pre>
+      <p>Map a keyless type for results that aren't a full entity (see Views below).</p>
+
+      <h2>Stored functions &amp; scalar mapping</h2>
+      <p>Map a database function to a C# method so it can be used inside LINQ:</p>
+      <pre><code class="language-csharp">public static int StudentCount(int gradeId) =&gt; throw new NotSupportedException();
+
+protected override void OnModelCreating(ModelBuilder mb)
+{
+    mb.HasDbFunction(() =&gt; StudentCount(default))
+      .HasName("fn_StudentCount");
+}
+
+// usage in a query:
+var q = context.Grades.Select(g =&gt; new { g.Name, Count = StudentCount(g.Id) });</code></pre>
+
+      <h2>Database views (keyless entities)</h2>
+      <pre><code class="language-csharp">public class StudentSummary        // no key — read-only
+{
+    public string GradeName { get; set; } = "";
+    public int StudentCount { get; set; }
+}
+
+modelBuilder.Entity&lt;StudentSummary&gt;()
+    .HasNoKey()
+    .ToView("vw_StudentSummary");
+
+var summary = await context.Set&lt;StudentSummary&gt;().ToListAsync();</code></pre>
+
+      <h2>Transactions</h2>
+      <pre><code class="language-csharp">await using var tx = await context.Database.BeginTransactionAsync();
+try
+{
+    context.Students.Add(student);
+    await context.SaveChangesAsync();
+
+    context.Enrollments.Add(enrollment);
+    await context.SaveChangesAsync();
+
+    await tx.CommitAsync();
+}
+catch
+{
+    await tx.RollbackAsync();
+    throw;
+}</code></pre>
+      <p>A single <code>SaveChanges</code> is already atomic. Use explicit transactions to span multiple saves or raw commands. With retrying execution strategies, wrap the whole unit in <code>CreateExecutionStrategy().ExecuteAsync(...)</code>.</p>
+
+      <h2>Optimistic concurrency</h2>
+      <p>Detect conflicting edits when two users update the same row. Add a concurrency token — usually a <code>rowversion</code>:</p>
+      <pre><code class="language-csharp">public class Product
+{
+    public int Id { get; set; }
+    public decimal Price { get; set; }
+    [Timestamp] public byte[] RowVersion { get; set; } = default!;   // concurrency token
+}</code></pre>
+      <pre><code class="language-csharp">try
+{
+    product.Price = newPrice;
+    await context.SaveChangesAsync();
+}
+catch (DbUpdateConcurrencyException ex)
+{
+    // someone else changed the row first — reload &amp; merge, or ask the user
+    var entry = ex.Entries.Single();
+    var dbValues = await entry.GetDatabaseValuesAsync();
+    // resolve: client-wins, store-wins, or custom merge
+}</code></pre>
+      <p><code>[ConcurrencyCheck]</code> on individual properties is an alternative when you don't want a dedicated version column.</p>
+
+      <h2>Logging database commands</h2>
+      <pre><code class="language-csharp">builder.Services.AddDbContext&lt;AppDbContext&gt;(o =&gt; o
+    .UseSqlServer(cs)
+    .LogTo(Console.WriteLine, LogLevel.Information)   // logs generated SQL
+    .EnableSensitiveDataLogging()                     // dev only — shows parameter values
+    .EnableDetailedErrors());</code></pre>
+
+      <h2>Disconnected entities</h2>
+      <p>In a web API, entities arrive detached from the client. To persist changes, attach and set state, or use <code>Update</code>:</p>
+      <pre><code class="language-csharp">// whole-graph update
+context.Update(incomingStudent);          // marks root + reachable as Modified/Added
+await context.SaveChangesAsync();
+
+// explicit state control
+context.Attach(incomingStudent);
+context.Entry(incomingStudent).State = EntityState.Modified;
+await context.SaveChangesAsync();</code></pre>
+      <div class="callout tip">
+        <span class="c-title">Safer pattern for updates</span>
+        Load the tracked entity, then copy the allowed fields from the DTO. This avoids over-posting and only updates intended columns — better than blindly <code>Update</code>-ing a client-supplied graph.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

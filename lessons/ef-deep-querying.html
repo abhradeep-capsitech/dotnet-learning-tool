@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Querying, CRUD & Change Tracking — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="ef-deep-querying">
+  <main class="main">
+    <div class="content">
+      <h1>Querying, CRUD &amp; Change Tracking</h1>
+      <div class="lesson-meta"><span class="net-badge">EF Core 10</span> LINQ to Entities, CRUD, and how tracking drives saves.</div>
+
+      <h2>CRUD operations</h2>
+      <pre><code class="language-csharp">// CREATE
+var student = new Student { Name = "Ana" };
+context.Students.Add(student);
+await context.SaveChangesAsync();          // INSERT
+
+// READ
+var one  = await context.Students.FindAsync(1);
+var list = await context.Students.Where(s =&gt; s.IsActive).ToListAsync();
+
+// UPDATE
+one!.Name = "Ana Maria";
+await context.SaveChangesAsync();          // UPDATE (tracked change)
+
+// DELETE
+context.Students.Remove(one);
+await context.SaveChangesAsync();          // DELETE</code></pre>
+
+      <h2>LINQ to Entities</h2>
+      <p>LINQ queries are translated to SQL and executed on the server. They're deferred until enumerated (<code>ToList</code>, <code>First</code>, <code>Count</code>, <code>foreach</code>).</p>
+      <pre><code class="language-csharp">var query = context.Students
+    .Where(s =&gt; s.GradeId == 2)
+    .OrderBy(s =&gt; s.Name)
+    .Select(s =&gt; new { s.Id, s.Name });     // projection -&gt; lean SELECT
+
+var page = await query.Skip(20).Take(10).ToListAsync();   // paging
+
+var count = await context.Students.CountAsync(s =&gt; s.IsActive);
+var first = await context.Students.FirstOrDefaultAsync(s =&gt; s.Email == email);
+var exists = await context.Students.AnyAsync(s =&gt; s.Name == "Ana");</code></pre>
+      <div class="callout warn">
+        <span class="c-title">Client vs server evaluation</span>
+        If a query can't be translated to SQL, EF Core throws (rather than silently evaluating on the client). Keep <code>Where</code>/<code>OrderBy</code> expressions translatable; move un-translatable logic after <code>ToList()</code> only when you intend in-memory work.
+      </div>
+
+      <h2>Change tracking</h2>
+      <p>The change tracker records each entity's state. <code>SaveChanges</code> inspects states to produce SQL.</p>
+      <pre><code class="language-csharp">var s = await context.Students.FindAsync(1);   // Unchanged
+s!.Name = "New";                                // Modified (detected)
+
+context.Entry(s).State;                         // EntityState.Modified
+context.ChangeTracker.Entries();                // inspect all tracked entities
+
+context.Entry(s).Property(x =&gt; x.Name).OriginalValue;   // "old" value
+context.Entry(s).Reload();                      // refresh from DB</code></pre>
+
+      <h3>DbEntityEntry / EntityEntry</h3>
+      <p><code>context.Entry(entity)</code> gives fine-grained access to state, original/current values, and navigation loading:</p>
+      <pre><code class="language-csharp">var entry = context.Entry(student);
+entry.State = EntityState.Modified;             // force update (disconnected)
+await entry.Reference(s =&gt; s.Grade).LoadAsync();    // explicit load reference
+await entry.Collection(s =&gt; s.Enrollments).LoadAsync(); // explicit load collection</code></pre>
+
+      <h2>No-tracking queries</h2>
+      <p>For read-only results, disable tracking to save memory and CPU:</p>
+      <pre><code class="language-csharp">var readonlyList = await context.Students.AsNoTracking().ToListAsync();
+
+// make it the default for a context:
+context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;</code></pre>
+
+      <h2>Loading related data</h2>
+      <pre><code class="language-csharp">// eager
+var withGrade = await context.Students.Include(s =&gt; s.Grade).ToListAsync();
+// nested
+var full = await context.Students
+    .Include(s =&gt; s.Enrollments).ThenInclude(e =&gt; e.Course)
+    .ToListAsync();</code></pre>
+      <p>See the Web API <a href="ef-core-loading.html">Loading</a> lesson for lazy/eager/explicit trade-offs and the N+1 trap.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

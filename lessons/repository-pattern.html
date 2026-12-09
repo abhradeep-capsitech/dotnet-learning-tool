@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repository Pattern & Unit of Work — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="repository-pattern">
+  <main class="main">
+    <div class="content">
+      <h1>Repository Pattern &amp; Unit of Work</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Abstracting data access — and when it's worth it.</div>
+
+      <h2>The idea</h2>
+      <p>The <strong>Repository Pattern</strong> puts a collection-like abstraction between your business logic and the data layer, so services depend on an interface (<code>IProductRepository</code>) rather than EF Core directly. The <strong>Unit of Work</strong> coordinates multiple repositories under a single transaction/<code>SaveChanges</code>.</p>
+
+      <div class="callout">
+        <span class="c-title">Do you even need it?</span>
+        EF Core's <code>DbContext</code> <em>is already</em> a Unit of Work, and <code>DbSet&lt;T&gt;</code> is already a repository. For many apps, injecting <code>DbContext</code> into services is enough. Add repositories when you want to hide EF from upper layers, centralize complex queries, or swap data sources.
+      </div>
+
+      <h2>Without the pattern (baseline)</h2>
+      <pre><code class="language-csharp">public class ProductService(AppDbContext db)
+{
+    public Task&lt;List&lt;Product&gt;&gt; GetAllAsync() =&gt; db.Products.ToListAsync();
+}</code></pre>
+      <p>Simple and fine — but the service is coupled to EF Core.</p>
+
+      <h2>Non-generic repository</h2>
+      <pre><code class="language-csharp">public interface IProductRepository
+{
+    Task&lt;List&lt;Product&gt;&gt; GetAllAsync();
+    Task&lt;Product?&gt; GetByIdAsync(int id);
+    Task AddAsync(Product p);
+    void Remove(Product p);
+}
+
+public class ProductRepository(AppDbContext db) : IProductRepository
+{
+    public Task&lt;List&lt;Product&gt;&gt; GetAllAsync() =&gt; db.Products.AsNoTracking().ToListAsync();
+    public Task&lt;Product?&gt; GetByIdAsync(int id) =&gt; db.Products.FindAsync(id).AsTask();
+    public async Task AddAsync(Product p) =&gt; await db.Products.AddAsync(p);
+    public void Remove(Product p) =&gt; db.Products.Remove(p);
+}</code></pre>
+
+      <h2>Generic repository</h2>
+      <pre><code class="language-csharp">public interface IRepository&lt;T&gt; where T : class
+{
+    Task&lt;IReadOnlyList&lt;T&gt;&gt; ListAsync();
+    Task&lt;T?&gt; GetAsync(int id);
+    Task AddAsync(T entity);
+    void Update(T entity);
+    void Remove(T entity);
+}
+
+public class Repository&lt;T&gt;(AppDbContext db) : IRepository&lt;T&gt; where T : class
+{
+    private readonly DbSet&lt;T&gt; _set = db.Set&lt;T&gt;();
+
+    public async Task&lt;IReadOnlyList&lt;T&gt;&gt; ListAsync() =&gt; await _set.ToListAsync();
+    public async Task&lt;T?&gt; GetAsync(int id) =&gt; await _set.FindAsync(id);
+    public async Task AddAsync(T e) =&gt; await _set.AddAsync(e);
+    public void Update(T e) =&gt; _set.Update(e);
+    public void Remove(T e) =&gt; _set.Remove(e);
+}</code></pre>
+      <p>Combine both: a generic base for CRUD, plus specific repositories that add domain queries (<code>GetFeaturedProductsAsync</code>).</p>
+
+      <h2>Unit of Work</h2>
+      <pre><code class="language-csharp">public interface IUnitOfWork : IDisposable
+{
+    IProductRepository Products { get; }
+    IRepository&lt;Category&gt; Categories { get; }
+    Task&lt;int&gt; SaveChangesAsync();
+}
+
+public class UnitOfWork(AppDbContext db) : IUnitOfWork
+{
+    public IProductRepository Products { get; } = new ProductRepository(db);
+    public IRepository&lt;Category&gt; Categories { get; } = new Repository&lt;Category&gt;(db);
+    public Task&lt;int&gt; SaveChangesAsync() =&gt; db.SaveChangesAsync();
+    public void Dispose() =&gt; db.Dispose();
+}</code></pre>
+
+      <h2>Registration &amp; use</h2>
+      <pre><code class="language-csharp">builder.Services.AddScoped(typeof(IRepository&lt;&gt;), typeof(Repository&lt;&gt;));
+builder.Services.AddScoped&lt;IProductRepository, ProductRepository&gt;();
+builder.Services.AddScoped&lt;IUnitOfWork, UnitOfWork&gt;();</code></pre>
+      <pre><code class="language-csharp">public class ProductService(IUnitOfWork uow)
+{
+    public async Task&lt;Product&gt; CreateAsync(Product p)
+    {
+        await uow.Products.AddAsync(p);
+        await uow.SaveChangesAsync();     // one transaction
+        return p;
+    }
+}</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">Pragmatic advice</span>
+        Don't add repositories reflexively. The biggest real win is <strong>testability</strong> and keeping EF out of your domain. If you do adopt it, keep repositories thin and avoid leaking <code>IQueryable</code> everywhere (it re-couples callers to EF).
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

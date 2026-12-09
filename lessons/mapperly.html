@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapperly — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="mapperly">
+  <main class="main">
+    <div class="content">
+      <h1>Mapperly — Source-Generated Mapping</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Zero-overhead mapping with a source generator.</div>
+
+      <p><strong>Riok.Mapperly</strong> is a free, open-source mapper that uses a <strong>source generator</strong>. Instead of mapping at runtime via reflection (like classic AutoMapper), Mapperly generates plain C# mapping code at <em>compile time</em>. The result: <strong>no runtime reflection, no startup cost, AOT-friendly, and fully debuggable</strong> mapping code you can step into.</p>
+
+      <h2>Setup</h2>
+      <pre><code class="language-bash">dotnet add package Riok.Mapperly</code></pre>
+
+      <h2>Define a mapper</h2>
+      <p>Declare a <code>partial</code> class with <code>[Mapper]</code> and <code>partial</code> method signatures. Mapperly generates the bodies.</p>
+      <pre><code class="language-csharp">[Mapper]
+public partial class ProductMapper
+{
+    public partial ProductResponse ToResponse(Product product);
+    public partial Product ToEntity(CreateProductDto dto);
+    public partial List&lt;ProductResponse&gt; ToResponseList(List&lt;Product&gt; products);
+}</code></pre>
+      <p>The generated code is just assignments — exactly what you'd write by hand:</p>
+      <pre><code class="language-csharp">// &lt;auto-generated&gt;
+public partial ProductResponse ToResponse(Product product)
+{
+    return new ProductResponse
+    {
+        Id = product.Id,
+        Name = product.Name,
+        Price = product.Price,
+    };
+}</code></pre>
+
+      <h2>Register &amp; use with DI</h2>
+      <pre><code class="language-csharp">builder.Services.AddScoped&lt;ProductMapper&gt;();
+
+public class ProductsController(ProductMapper mapper, AppDbContext db) : ControllerBase
+{
+    [HttpGet("{id:int}")]
+    public async Task&lt;ActionResult&lt;ProductResponse&gt;&gt; Get(int id)
+    {
+        var p = await db.Products.FindAsync(id);
+        return p is null ? NotFound() : mapper.ToResponse(p);
+    }
+}</code></pre>
+
+      <h2>Customizing mappings</h2>
+      <pre><code class="language-csharp">[Mapper]
+public partial class ProductMapper
+{
+    // rename a property
+    [MapProperty(nameof(Product.Category.Name), nameof(ProductResponse.Category))]
+    public partial ProductResponse ToResponse(Product product);
+
+    // ignore a target property
+    [MapperIgnoreTarget(nameof(Product.CreatedAtUtc))]
+    public partial Product ToEntity(CreateProductDto dto);
+
+    // custom logic for one member
+    private string FullName(Product p) =&gt; $"{p.Name} (${p.Price})";
+}</code></pre>
+
+      <h2>Mapperly vs AutoMapper</h2>
+      <table>
+        <thead><tr><th></th><th>Mapperly</th><th>AutoMapper</th></tr></thead>
+        <tbody>
+          <tr><td>How</td><td>Compile-time source generator</td><td>Runtime reflection</td></tr>
+          <tr><td>Performance</td><td>Hand-written speed</td><td>Slower (reflection/expressions)</td></tr>
+          <tr><td>Startup cost</td><td>None</td><td>Config scan</td></tr>
+          <tr><td>Native AOT</td><td>Fully supported</td><td>Limited</td></tr>
+          <tr><td>Errors</td><td>Compile-time</td><td>Runtime</td></tr>
+          <tr><td>License</td><td>Free / OSS</td><td>Commercial tiers</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout tip">
+        <span class="c-title">Recommendation for new projects</span>
+        For .NET 10 projects — especially microservices or anything targeting Native AOT — <strong>Mapperly</strong> is the modern default: faster, free, and errors surface at compile time.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

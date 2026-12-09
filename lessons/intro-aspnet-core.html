@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Introduction to ASP.NET Core & .NET 10 — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="intro-aspnet-core">
+  <main class="main">
+    <div class="content">
+      <h1>Introduction to ASP.NET Core &amp; .NET 10</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> What ASP.NET Core is, why it exists, and how your code runs.</div>
+
+      <h2>What is ASP.NET Core?</h2>
+      <p><strong>ASP.NET Core</strong> is Microsoft's modern, high-performance, open-source web framework for building web apps, APIs, and real-time services that run on <strong>Windows, Linux, macOS, and in containers</strong>. It is a complete rewrite of the classic ASP.NET Framework (2002), first shipped in 2016, designed for today's cloud-native, microservice, and containerized workloads.</p>
+      <p>Rather than being tied to Windows and IIS, ASP.NET Core ships with its own cross-platform web server (<strong>Kestrel</strong>) and is composed from small NuGet packages, so you ship only what you use.</p>
+
+      <div class="callout">
+        <span class="c-title">.NET vs ASP.NET Core</span>
+        <strong>.NET</strong> is the underlying runtime and base class libraries (used by console, desktop, mobile, and cloud apps). <strong>ASP.NET Core</strong> is the web workload built <em>on top of</em> .NET — MVC, Web API, Razor Pages, Blazor, SignalR, gRPC, and Minimal APIs.
+      </div>
+
+      <h2>Why ASP.NET Core replaced classic ASP.NET</h2>
+      <p>The original ASP.NET was powerful but constrained: Windows/IIS-only, monolithic, and slow to evolve. ASP.NET Core addresses this with:</p>
+      <ul>
+        <li><strong>Lightweight &amp; modular</strong> — apps pull in only the NuGet packages they need, giving smaller deployments and faster startup.</li>
+        <li><strong>Built-in Dependency Injection</strong> — first-class DI, no third-party container required.</li>
+        <li><strong>Unified configuration</strong> — <code>appsettings.json</code>, environment variables, and secret stores replace <code>Web.config</code>.</li>
+        <li><strong>Middleware pipeline</strong> — composable request/response components replace HTTP Handlers &amp; Modules.</li>
+        <li><strong>Cross-platform hosting</strong> — runs behind IIS, Nginx, Apache, or Docker with no code changes.</li>
+        <li><strong>Top-tier performance</strong> — consistently among the fastest web frameworks in industry benchmarks.</li>
+        <li><strong>Open source</strong> — developed in the open on GitHub with a huge community.</li>
+      </ul>
+
+      <h3>Legacy features that are gone</h3>
+      <p>Because ASP.NET Core breaks from Windows/IIS, several classic pieces no longer exist (with modern replacements):</p>
+      <table>
+        <thead><tr><th>Removed</th><th>Modern replacement</th></tr></thead>
+        <tbody>
+          <tr><td><code>Global.asax</code></td><td>App lifecycle configured in <code>Program.cs</code></td></tr>
+          <tr><td><code>Web.config</code></td><td><code>appsettings.json</code> + configuration providers</td></tr>
+          <tr><td>HTTP Handlers / Modules</td><td>Middleware pipeline</td></tr>
+          <tr><td><code>System.Web</code></td><td>Decoupled from the web server</td></tr>
+          <tr><td>Forms Auth / Membership</td><td>ASP.NET Core Identity + JWT</td></tr>
+        </tbody>
+      </table>
+
+      <h2>.NET Framework vs modern .NET</h2>
+      <table>
+        <thead><tr><th>Aspect</th><th>.NET Framework (4.8.x)</th><th>Modern .NET (.NET 5 → 10)</th></tr></thead>
+        <tbody>
+          <tr><td>Platforms</td><td>Windows only</td><td>Windows, Linux, macOS, Docker</td></tr>
+          <tr><td>Architecture</td><td>Monolithic</td><td>Modular (NuGet)</td></tr>
+          <tr><td>JIT compiler</td><td>Legacy JIT</td><td>RyuJIT (modern, 64-bit optimized)</td></tr>
+          <tr><td>Status</td><td>Maintenance mode</td><td>Active, yearly releases</td></tr>
+          <tr><td>Source</td><td>Closed</td><td>Open source (GitHub)</td></tr>
+          <tr><td>Best for</td><td>Legacy Windows apps</td><td>New / cloud-native development</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Release cadence: LTS vs STS</h2>
+      <p>Microsoft ships a new .NET version every November:</p>
+      <ul>
+        <li><strong>LTS (Long-Term Support)</strong> — even-numbered (.NET 6, 8, <strong>10</strong>). 3 years of support. Recommended for production.</li>
+        <li><strong>STS (Standard-Term Support)</strong> — odd-numbered (.NET 7, 9, <strong>11</strong>). 18 months of support. Great for adopting the newest features early.</li>
+      </ul>
+      <div class="callout tip">
+        <span class="c-title">Which version should I use?</span>
+        This hub targets <strong>.NET 10 (LTS)</strong> as the stable baseline. Everything shown also works on <strong>.NET 11</strong>; where an API differs, it is called out. Both are equally high quality — the only difference is how long each is supported.
+      </div>
+
+      <h2>ASP.NET Core application models</h2>
+      <p>ASP.NET Core isn't a single thing — it's a family of models built on the same core:</p>
+      <ul>
+        <li><strong>Web API</strong> — RESTful HTTP services for SPAs, mobile apps, and microservices <em>(the focus of this hub)</em>.</li>
+        <li><strong>Minimal APIs</strong> — low-ceremony endpoints, ideal for microservices (.NET 6+).</li>
+        <li><strong>MVC</strong> — server-rendered apps with Controllers &amp; Views.</li>
+        <li><strong>Razor Pages</strong> — page-centric server rendering.</li>
+        <li><strong>Blazor</strong> — C# in the browser (Server or WebAssembly).</li>
+        <li><strong>SignalR</strong> — real-time, bidirectional communication.</li>
+        <li><strong>gRPC</strong> — high-performance, contract-first services.</li>
+      </ul>
+
+      <h2>How your code actually runs</h2>
+      <p>Whether on .NET Framework or modern .NET, code flows through the same four stages — modern .NET just uses faster, cross-platform components.</p>
+
+      <h3>1. Language compilation</h3>
+      <p>Your C# is compiled by <strong>Roslyn</strong> (the C#/VB "compiler-as-a-service," which also powers IDE analysis and refactoring). F# uses its own compiler.</p>
+
+      <h3>2. IL + metadata</h3>
+      <p>Compilation produces <strong>Intermediate Language (IL/MSIL)</strong> — CPU-independent instructions — plus <strong>metadata</strong> describing your types and references. These go into <code>.dll</code>/<code>.exe</code> files; they are <em>not</em> native machine code yet.</p>
+
+      <h3>3. JIT compilation to native code</h3>
+      <p>At runtime, the <strong>Just-In-Time (JIT)</strong> compiler turns IL into native machine code:</p>
+      <table>
+        <thead><tr><th>Mode</th><th>What it does</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>Normal JIT</td><td>Compiles each method on first call, then caches it</td><td>Both</td></tr>
+          <tr><td>Pre-JIT (NGen)</td><td>Pre-compiles the whole assembly ahead of time</td><td>.NET Framework</td></tr>
+          <tr><td>ReadyToRun (R2R)</td><td>Pre-compiles at publish for faster startup</td><td>Modern .NET</td></tr>
+        </tbody>
+      </table>
+      <p>Modern .NET uses <strong>RyuJIT</strong>, with better 64-bit output and modern CPU instruction support. You can go further with <strong>Native AOT</strong> (ahead-of-time compilation to a single native binary with no JIT at runtime) — excellent for fast-starting microservices and containers.</p>
+
+      <h3>4. Execution under the runtime</h3>
+      <p>The runtime — <strong>CoreCLR</strong> on modern .NET (vs the Windows-only <strong>CLR</strong> on .NET Framework) — manages garbage collection, type safety, exception handling, and security as your code runs.</p>
+
+      <table>
+        <thead><tr><th>Component</th><th>.NET Framework</th><th>Modern .NET</th></tr></thead>
+        <tbody>
+          <tr><td>Runtime</td><td>CLR (Windows)</td><td>CoreCLR (cross-platform)</td></tr>
+          <tr><td>Libraries</td><td>FCL/BCL (monolithic)</td><td>Modular, NuGet-based</td></tr>
+          <tr><td>JIT</td><td>Legacy JIT</td><td>RyuJIT (+ Native AOT)</td></tr>
+          <tr><td>Compiler</td><td>CSC</td><td>Roslyn</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Key takeaways</h2>
+      <ul>
+        <li>ASP.NET Core is a cross-platform, modular, high-performance rewrite of ASP.NET.</li>
+        <li>.NET is the platform; ASP.NET Core is the web workload on top of it.</li>
+        <li>Use <strong>.NET 10 (LTS)</strong> for stable production work; <strong>.NET 11</strong> for the newest features.</li>
+        <li>Code → Roslyn → IL + metadata → JIT (RyuJIT) / AOT → runs under CoreCLR.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

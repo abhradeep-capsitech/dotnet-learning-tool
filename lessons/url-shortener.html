@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>URL Shortener — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="url-shortener">
+  <main class="main">
+    <div class="content">
+      <h1>Project: URL Shortener</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Read-heavy at scale: key generation, caching, rate limiting, analytics.</div>
+
+      <p>A URL shortener is deceptively simple as CRUD but rich in systems-design decisions. Two endpoints dominate: <strong>create</strong> a short code (write, rare) and <strong>resolve</strong> a code → redirect (read, extremely hot). The whole design optimizes the read path.</p>
+
+      <h2>Requirements &amp; back-of-envelope</h2>
+      <ul>
+        <li>Create: <code>POST /shorten</code> → returns <code>https://sho.rt/aZ3x9Q</code>.</li>
+        <li>Resolve: <code>GET /{code}</code> → <code>301/302</code> redirect to the original URL.</li>
+        <li>Read:write ratio ~ 100:1 or higher. Resolves must be single-digit-ms.</li>
+        <li>Optional: custom aliases, expiry, click analytics, per-key rate limits.</li>
+      </ul>
+
+      <h2>Key generation — the core decision</h2>
+      <table>
+        <thead><tr><th>Strategy</th><th>How</th><th>Trade-off</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Counter + Base62</strong></td><td>Auto-increment id → encode to [0-9a-zA-Z]</td><td>Short, collision-free, but sequential/guessable</td></tr>
+          <tr><td><strong>Random Base62</strong></td><td>Generate 7 random chars</td><td>Unguessable, but must check collisions</td></tr>
+          <tr><td><strong>Hash (e.g. SHA then truncate)</strong></td><td>Hash URL, take first N</td><td>Dedupes identical URLs; truncation collisions</td></tr>
+        </tbody>
+      </table>
+      <p>A pragmatic choice: a monotonic id from a <strong>key range allocator</strong> (hand out blocks of ids to each instance) encoded in Base62. No cross-instance coordination per request, no collisions.</p>
+      <pre><code class="language-csharp">public static class Base62
+{
+    private const string Alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    public static string Encode(long value)
+    {
+        if (value == 0) return "0";
+        var sb = new StringBuilder();
+        while (value &gt; 0) { sb.Insert(0, Alphabet[(int)(value % 62)]); value /= 62; }
+        return sb.ToString();
+    }
+}
+// id 1_000_000_000 -&gt; "15ftgG"  (6 chars covers ~56 billion with 62^6)</code></pre>
+      <div class="callout">
+        <span class="c-title">Why not expose the DB id directly?</span>
+        Sequential codes leak volume and let people enumerate links. If that matters, XOR/obfuscate the counter with a secret before encoding (Feistel/Hashids), keeping it collision-free but non-guessable.
+      </div>
+
+      <h2>The hot path — resolve with cache</h2>
+      <p>Resolution is read-dominant, so it must hit cache, not the database, almost always.</p>
+      <pre><code class="language-csharp">app.MapGet("/{code}", async (string code, ILinkResolver resolver) =&gt;
+{
+    var url = await resolver.ResolveAsync(code);
+    return url is null
+        ? Results.NotFound()
+        : Results.Redirect(url, permanent: false);   // 302: keeps analytics flowing
+});
+
+public class LinkResolver(IDistributedCache cache, AppDbContext db) : ILinkResolver
+{
+    public async Task&lt;string?&gt; ResolveAsync(string code)
+    {
+        var cacheKey = $"u:{code}";
+        var cached = await cache.GetStringAsync(cacheKey);
+        if (cached is not null) return cached;                 // ~99% of reads
+
+        var url = await db.Links.Where(l =&gt; l.Code == code)
+                                .Select(l =&gt; l.OriginalUrl)
+                                .FirstOrDefaultAsync();
+        if (url is not null)
+            await cache.SetStringAsync(cacheKey, url, new()
+            { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24) });
+        return url;
+    }
+}</code></pre>
+      <div class="callout tip">
+        <span class="c-title">301 vs 302</span>
+        <strong>301 (permanent)</strong> lets browsers cache the redirect — fastest, but you lose click tracking and can't change the target. <strong>302 (temporary)</strong> routes every click through you (analytics, kill-switch) at the cost of a hop. Most shorteners use 302.
+      </div>
+
+      <h2>Guarding against cache stampede &amp; junk keys</h2>
+      <ul>
+        <li><strong>Negative caching</strong> — cache "not found" briefly so a flood of bad codes doesn't hammer the DB.</li>
+        <li><strong>Single-flight</strong> — on a cache miss, only one request rebuilds the entry (lock per key) to avoid a stampede on a popular link.</li>
+        <li><strong>Bloom filter</strong> (optional) — reject codes that definitely don't exist before touching the DB.</li>
+      </ul>
+
+      <h2>Rate limiting (built-in middleware)</h2>
+      <pre><code class="language-csharp">builder.Services.AddRateLimiter(o =&gt;
+{
+    o.AddFixedWindowLimiter("create", opt =&gt;
+    {
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.PermitLimit = 20;                 // 20 creates/min per partition
+        opt.QueueLimit = 0;
+    });
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+app.UseRateLimiter();
+
+app.MapPost("/shorten", Create).RequireRateLimiting("create");</code></pre>
+      <p>Partition by API key or client IP for per-tenant fairness (use <code>PartitionedRateLimiter</code>).</p>
+
+      <h2>Click analytics without slowing redirects</h2>
+      <p>Never write analytics synchronously on the hot path. Fire-and-forget to a queue/channel and aggregate asynchronously.</p>
+      <pre><code class="language-csharp">// enqueue (non-blocking) during resolve
+_clicks.Writer.TryWrite(new ClickEvent(code, DateTime.UtcNow, country));
+
+// background consumer batches inserts / increments a counter store (e.g. Redis HINCRBY)
+public class ClickAggregator(Channel&lt;ClickEvent&gt; channel, IDb redis) : BackgroundService { /* ... */ }</code></pre>
+
+      <h2>Data model &amp; storage choice</h2>
+      <pre><code class="language-sql">Links ( Code PK, OriginalUrl, CreatedUtc, ExpiresUtc NULL, OwnerId NULL )
+-- index on Code (clustered); Code is the lookup key
+</code></pre>
+      <p>Reads are key-value lookups, so this scales well on SQL with an index, and even better on a KV store (Redis/DynamoDB) as the system of record for links with a relational store for metadata.</p>
+
+      <h2>Architecture summary</h2>
+      <pre><code class="language-bash">        POST /shorten                 GET /{code}
+            |                              |
+     [ rate limiter ]               [ CDN edge cache ]   (301 case)
+            |                              |
+     allocate id -&gt; Base62          Redis cache  --hit--&gt; 302 redirect
+            |                              | miss
+     write Links + cache            DB lookup -&gt; warm cache -&gt; redirect
+                                           |
+                                    enqueue ClickEvent -&gt; async aggregator</code></pre>
+
+      <h2>Senior-level talking points</h2>
+      <ul>
+        <li>Separate the <strong>write</strong> (id allocation, dedupe) and <strong>read</strong> (cache-first) concerns; they scale differently.</li>
+        <li>Make resolve <strong>stateless</strong> so you can run N instances behind a load balancer; state lives in Redis/DB.</li>
+        <li>Decide 301 vs 302 based on whether analytics/kill-switch beat raw latency.</li>
+        <li>Protect the DB: negative caching, single-flight, rate limiting.</li>
+        <li>Everything on the hot path is O(1) key lookups — no joins, no scans.</li>
+      </ul>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

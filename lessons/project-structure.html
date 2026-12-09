@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Structure, Program.cs & appsettings.json — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="project-structure">
+  <main class="main">
+    <div class="content">
+      <h1>Project Structure, Program.cs &amp; appsettings.json</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The files &amp; folders in a Web API, and how startup works.</div>
+
+      <h2>Default files &amp; folders</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>MyApi.csproj</code></td><td>Project file — target framework, NuGet packages, build settings</td></tr>
+          <tr><td><code>Program.cs</code></td><td>App entry point — services + middleware pipeline</td></tr>
+          <tr><td><code>appsettings.json</code></td><td>Configuration (connection strings, logging, custom settings)</td></tr>
+          <tr><td><code>appsettings.Development.json</code></td><td>Environment-specific overrides</td></tr>
+          <tr><td><code>Controllers/</code></td><td>API controllers</td></tr>
+          <tr><td><code>Properties/launchSettings.json</code></td><td>Local run profiles, URLs, environment variables</td></tr>
+          <tr><td><code>obj/</code>, <code>bin/</code></td><td>Build output (not source-controlled)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>The project file (.csproj)</h2>
+      <p>An SDK-style project file — concise and human-editable:</p>
+      <pre><code class="language-bash">&lt;Project Sdk="Microsoft.NET.Sdk.Web"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+  &lt;/PropertyGroup&gt;
+
+  &lt;ItemGroup&gt;
+    &lt;PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</code></pre>
+      <ul>
+        <li><strong>Sdk="...Web"</strong> — pulls in the web framework references automatically.</li>
+        <li><strong>ImplicitUsings</strong> — common namespaces (<code>System</code>, <code>System.Linq</code>, etc.) are available without <code>using</code> lines.</li>
+        <li><strong>Nullable</strong> — nullable reference types for compile-time null safety.</li>
+      </ul>
+
+      <h2>Program.cs — the entry point</h2>
+      <p>Since .NET 6, the old <code>Startup.cs</code> + <code>Main</code> split is replaced by <strong>top-level statements</strong> in a single <code>Program.cs</code>. There are two phases: <strong>build</strong> (register services) and <strong>run</strong> (configure middleware).</p>
+      <pre><code class="language-csharp">var builder = WebApplication.CreateBuilder(args);
+
+// ---- 1. Register services (the DI container) ----
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();                 // OpenAPI document (.NET 9+)
+builder.Services.AddScoped&lt;IProductService, ProductService&gt;();
+
+var app = builder.Build();
+
+// ---- 2. Configure the middleware pipeline (order matters) ----
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();                          // /openapi/v1.json
+}
+
+app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();</code></pre>
+      <div class="callout">
+        <span class="c-title">Where did Main go?</span>
+        It's still there — the compiler generates it from the top-level statements. <code>WebApplication.CreateBuilder</code> sets up configuration, logging, DI, and the Kestrel host for you.
+      </div>
+
+      <h2>appsettings.json — configuration</h2>
+      <pre><code class="language-json">{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=.;Database=ShopDb;Trusted_Connection=True;TrustServerCertificate=True"
+  },
+  "Logging": {
+    "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning" }
+  },
+  "Jwt": { "Issuer": "MyApi", "Audience": "MyApiUsers" }
+}</code></pre>
+      <p>Configuration is layered and the later sources override earlier ones:</p>
+      <ol>
+        <li><code>appsettings.json</code></li>
+        <li><code>appsettings.{Environment}.json</code> (e.g. Development)</li>
+        <li>User Secrets (in Development)</li>
+        <li>Environment variables</li>
+        <li>Command-line arguments</li>
+      </ol>
+
+      <h3>Reading configuration</h3>
+      <pre><code class="language-csharp">// direct access
+var cs = builder.Configuration.GetConnectionString("DefaultConnection");
+
+// strongly-typed options (preferred)
+builder.Services.Configure&lt;JwtOptions&gt;(builder.Configuration.GetSection("Jwt"));
+// then inject IOptions&lt;JwtOptions&gt; where needed</code></pre>
+      <div class="callout warn">
+        <span class="c-title">Never commit secrets</span>
+        Keep connection strings with passwords, API keys, and signing keys out of <code>appsettings.json</code>. Use <strong>User Secrets</strong> locally (<code>dotnet user-secrets set ...</code>) and environment variables / a key vault in production.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

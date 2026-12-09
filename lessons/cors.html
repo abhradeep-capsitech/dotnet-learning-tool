@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CORS — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="cors">
+  <main class="main">
+    <div class="content">
+      <h1>CORS — Cross-Origin Resource Sharing</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> Letting browser apps on other origins call your API safely.</div>
+
+      <h2>The problem</h2>
+      <p>Browsers enforce the <strong>Same-Origin Policy</strong>: JavaScript on <code>https://app.example.com</code> can't call <code>https://api.example.com</code> unless the API explicitly allows it. An <strong>origin</strong> = scheme + host + port. <strong>CORS</strong> is the mechanism by which the server grants that permission via response headers.</p>
+      <div class="callout">
+        <span class="c-title">CORS is a browser thing</span>
+        Postman, mobile apps, and server-to-server calls aren't bound by CORS — only browsers enforce it. CORS is <em>not</em> authentication; it controls which <em>origins'</em> scripts may read responses.
+      </div>
+
+      <h2>Preflight requests</h2>
+      <p>For "non-simple" requests (custom headers, PUT/DELETE, JSON bodies), the browser first sends an <code>OPTIONS</code> <strong>preflight</strong> asking if the real request is allowed. The server answers with the allowed origins/methods/headers; only then does the browser send the real request.</p>
+
+      <h2>Configuring CORS</h2>
+      <pre><code class="language-csharp">builder.Services.AddCors(options =&gt;
+{
+    options.AddPolicy("Frontend", policy =&gt;
+        policy.WithOrigins("https://app.example.com", "http://localhost:4200")
+              .WithMethods("GET", "POST", "PUT", "DELETE")
+              .WithHeaders("Content-Type", "Authorization")
+              .AllowCredentials());             // needed for cookies/auth headers
+});
+
+var app = builder.Build();
+
+app.UseRouting();
+app.UseCors("Frontend");    // MUST be before auth, after routing
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();</code></pre>
+
+      <h2>Applying a policy</h2>
+      <pre><code class="language-csharp">// globally (via UseCors above), or per controller/action:
+[EnableCors("Frontend")]
+public class ProductsController : ControllerBase { }
+
+[DisableCors]
+[HttpGet("internal")] public IActionResult Internal() =&gt; Ok();</code></pre>
+
+      <h2>Common options</h2>
+      <table>
+        <thead><tr><th>Method</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>WithOrigins(...)</code></td><td>Allow specific origins (recommended)</td></tr>
+          <tr><td><code>AllowAnyOrigin()</code></td><td>Allow all — can't combine with credentials</td></tr>
+          <tr><td><code>WithMethods(...)</code> / <code>AllowAnyMethod()</code></td><td>Allowed verbs</td></tr>
+          <tr><td><code>WithHeaders(...)</code> / <code>AllowAnyHeader()</code></td><td>Allowed request headers</td></tr>
+          <tr><td><code>AllowCredentials()</code></td><td>Permit cookies / auth headers</td></tr>
+          <tr><td><code>SetPreflightMaxAge(...)</code></td><td>Cache preflight result</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn">
+        <span class="c-title">Don't do this in production</span>
+        <code>AllowAnyOrigin().AllowCredentials()</code> is invalid and insecure. Always whitelist exact origins when credentials are involved. Keep allowed origins in configuration so they differ per environment.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

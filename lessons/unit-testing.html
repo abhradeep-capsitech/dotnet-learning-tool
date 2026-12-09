@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unit & Integration Testing — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="unit-testing">
+  <main class="main">
+    <div class="content">
+      <h1>Unit &amp; Integration Testing</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> xUnit, Moq, FluentAssertions, TDD, and integration tests.</div>
+
+      <h2>Test project setup</h2>
+      <pre><code class="language-bash">dotnet new xunit -o Shop.Tests
+cd Shop.Tests
+dotnet add reference ../Shop.Api/Shop.Api.csproj
+dotnet add package Moq
+dotnet add package FluentAssertions
+dotnet add package Microsoft.AspNetCore.Mvc.Testing
+dotnet add package Microsoft.EntityFrameworkCore.InMemory</code></pre>
+
+      <h2>Anatomy of an xUnit test</h2>
+      <pre><code class="language-csharp">public class CalculatorTests
+{
+    [Fact]                                   // a single test case
+    public void Add_ReturnsSum()
+    {
+        var sut = new Calculator();          // Arrange
+        var result = sut.Add(2, 3);          // Act
+        result.Should().Be(5);               // Assert (FluentAssertions)
+    }
+
+    [Theory]                                 // data-driven test
+    [InlineData(1, 1, 2)]
+    [InlineData(5, 3, 8)]
+    [InlineData(-2, 2, 0)]
+    public void Add_Various(int a, int b, int expected)
+        =&gt; new Calculator().Add(a, b).Should().Be(expected);
+}</code></pre>
+      <ul>
+        <li><strong><code>[Fact]</code></strong> — one fixed test.</li>
+        <li><strong><code>[Theory]</code> + <code>[InlineData]</code></strong> — run the same test with multiple inputs.</li>
+      </ul>
+
+      <h2>Unit testing the service layer (with Moq)</h2>
+      <p>Mock dependencies so you test the service in isolation.</p>
+      <pre><code class="language-csharp">[Fact]
+public async Task GetById_ReturnsProduct_WhenExists()
+{
+    // Arrange
+    var repo = new Mock&lt;IProductRepository&gt;();
+    repo.Setup(r =&gt; r.GetByIdAsync(1))
+        .ReturnsAsync(new Product { Id = 1, Name = "Mouse" });
+    var sut = new ProductService(repo.Object);
+
+    // Act
+    var result = await sut.GetByIdAsync(1);
+
+    // Assert
+    result.Should().NotBeNull();
+    result!.Name.Should().Be("Mouse");
+    repo.Verify(r =&gt; r.GetByIdAsync(1), Times.Once);
+}</code></pre>
+
+      <h2>Unit testing controllers</h2>
+      <pre><code class="language-csharp">[Fact]
+public async Task GetById_Returns404_WhenMissing()
+{
+    var service = new Mock&lt;IProductService&gt;();
+    service.Setup(s =&gt; s.FindAsync(99)).ReturnsAsync((ProductResponse?)null);
+    var controller = new ProductsController(service.Object);
+
+    var result = await controller.GetById(99);
+
+    result.Result.Should().BeOfType&lt;NotFoundResult&gt;();
+}</code></pre>
+
+      <h2>Testing repositories (EF InMemory)</h2>
+      <pre><code class="language-csharp">private static AppDbContext NewContext()
+{
+    var options = new DbContextOptionsBuilder&lt;AppDbContext&gt;()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())   // isolated per test
+        .Options;
+    return new AppDbContext(options);
+}
+
+[Fact]
+public async Task AddAsync_PersistsProduct()
+{
+    await using var db = NewContext();
+    var repo = new ProductRepository(db);
+    await repo.AddAsync(new Product { Name = "Keyboard" });
+    await db.SaveChangesAsync();
+
+    (await db.Products.CountAsync()).Should().Be(1);
+}</code></pre>
+      <div class="callout">
+        <span class="c-title">InMemory vs SQLite</span>
+        The InMemory provider is fast but doesn't enforce relational rules (constraints, transactions). For higher-fidelity data tests, use the <strong>SQLite in-memory</strong> provider instead.
+      </div>
+
+      <h2>Integration testing with WebApplicationFactory</h2>
+      <p>Spin up the whole app in memory and hit real endpoints over HTTP.</p>
+      <pre><code class="language-csharp">public class ProductsApiTests : IClassFixture&lt;WebApplicationFactory&lt;Program&gt;&gt;
+{
+    private readonly HttpClient _client;
+    public ProductsApiTests(WebApplicationFactory&lt;Program&gt; factory)
+        =&gt; _client = factory.CreateClient();
+
+    [Fact]
+    public async Task GetAll_Returns200()
+    {
+        var response = await _client.GetAsync("/api/products");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+}</code></pre>
+      <p>Override services (e.g. swap the DB for InMemory) via <code>factory.WithWebHostBuilder(...)</code> + <code>ConfigureTestServices</code>.</p>
+
+      <h2>Async tests &amp; TDD</h2>
+      <ul>
+        <li><strong>Async</strong> — tests can be <code>async Task</code> and <code>await</code> directly; xUnit handles it.</li>
+        <li><strong>TDD (Test-Driven Development)</strong> — <em>Red → Green → Refactor</em>: write a failing test, write the minimum code to pass, then refactor safely.</li>
+      </ul>
+
+      <div class="callout tip">
+        <span class="c-title">What to test</span>
+        Unit-test business logic (services, validators) heavily with mocks. Integration-test the critical API paths end-to-end. Don't chase 100% coverage — cover behavior that matters and edge cases that break.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>

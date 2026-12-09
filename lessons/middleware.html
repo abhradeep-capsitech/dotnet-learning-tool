@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Middleware — .NET Learning Hub</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
+</head>
+<body data-slug="middleware">
+  <main class="main">
+    <div class="content">
+      <h1>Middleware</h1>
+      <div class="lesson-meta"><span class="net-badge">.NET 10</span> The request pipeline — Run, Use, Next, Map, and custom components.</div>
+
+      <h2>What is middleware?</h2>
+      <p><strong>Middleware</strong> are components assembled into a pipeline that each HTTP request flows through. Each component can inspect/modify the request, pass it to the next component, and then inspect/modify the response on the way back out. <strong>Order matters.</strong></p>
+      <pre><code class="language-bash">Request  -&gt; [HTTPS] -&gt; [Routing] -&gt; [Auth] -&gt; [Endpoint]
+Response &lt;----------------------------------------&#39;</code></pre>
+
+      <h2>A typical pipeline</h2>
+      <pre><code class="language-csharp">var app = builder.Build();
+
+app.UseExceptionHandler();      // 1. catch-all errors (outermost)
+app.UseHttpsRedirection();      // 2.
+app.UseRouting();               // 3. match endpoint
+app.UseCors();                  // 4.
+app.UseAuthentication();        // 5. who are you?
+app.UseAuthorization();         // 6. are you allowed?
+app.UseOutputCache();           // 7.
+app.MapControllers();           // 8. run the endpoint (innermost)
+
+app.Run();</code></pre>
+      <div class="callout warn">
+        <span class="c-title">Order pitfalls</span>
+        <code>UseAuthentication</code> must come before <code>UseAuthorization</code>. <code>UseCors</code> must come before them and after <code>UseRouting</code>. Put <code>UseExceptionHandler</code> early so it wraps everything downstream.
+      </div>
+
+      <h2>Use, Run &amp; Next</h2>
+      <ul>
+        <li><strong><code>Use</code></strong> — adds middleware that <em>can</em> call <code>next</code> to continue the pipeline (or short-circuit by not calling it).</li>
+        <li><strong><code>Run</code></strong> — a <em>terminal</em> middleware; it never calls <code>next</code> and ends the pipeline.</li>
+        <li><strong><code>next</code></strong> — the delegate that invokes the next component.</li>
+      </ul>
+      <pre><code class="language-csharp">app.Use(async (context, next) =&gt;
+{
+    // --- runs on the way IN ---
+    var sw = Stopwatch.StartNew();
+
+    await next();               // call the next middleware
+
+    // --- runs on the way OUT ---
+    sw.Stop();
+    Console.WriteLine($"{context.Request.Path} took {sw.ElapsedMilliseconds}ms");
+});
+
+app.Run(async context =&gt;         // terminal — no next
+{
+    await context.Response.WriteAsync("Pipeline ends here.");
+});</code></pre>
+
+      <h2>Map &amp; MapWhen — branching</h2>
+      <pre><code class="language-csharp">// branch by path
+app.Map("/admin", admin =&gt;
+{
+    admin.Run(async ctx =&gt; await ctx.Response.WriteAsync("Admin branch"));
+});
+
+// branch by condition
+app.MapWhen(ctx =&gt; ctx.Request.Query.ContainsKey("debug"), branch =&gt;
+{
+    branch.Run(async ctx =&gt; await ctx.Response.WriteAsync("Debug mode"));
+});</code></pre>
+
+      <h2>Custom middleware (class-based)</h2>
+      <p>The conventional, testable form — a class with an <code>InvokeAsync</code> method:</p>
+      <pre><code class="language-csharp">public class CorrelationIdMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var id = context.Request.Headers["X-Correlation-Id"].FirstOrDefault()
+                 ?? Guid.NewGuid().ToString();
+        context.Response.Headers["X-Correlation-Id"] = id;
+        await next(context);
+    }
+}
+
+// extension method for clean registration
+public static class MiddlewareExtensions
+{
+    public static IApplicationBuilder UseCorrelationId(this IApplicationBuilder app)
+        =&gt; app.UseMiddleware&lt;CorrelationIdMiddleware&gt;();
+}
+
+// in Program.cs
+app.UseCorrelationId();</code></pre>
+
+      <div class="callout tip">
+        <span class="c-title">From console app to Web API</span>
+        Under the hood, a Web API <em>is</em> a console app whose <code>Main</code> builds a host and runs this middleware pipeline. The <code>WebApplication</code> builder wires up the host, Kestrel, DI, configuration, and logging so you can focus on the pipeline and endpoints.
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/toc.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-csharp.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+  <script src="../assets/js/layout.js"></script>
+</body>
+</html>
