@@ -13,7 +13,7 @@
       <h1>EF Core Architecture, DbContext &amp; Entities</h1>
       <div class="lesson-meta"><span class="net-badge">EF Core 10</span> How EF Core is put together, and the role of the context.</div>
 
-      <p>This section is a deeper dive into Entity Framework Core than the Web API overview. (The original course covers the classic EF 6; everything here is modernized to <strong>EF Core on .NET 10</strong>.)</p>
+      <p>This section goes deeper than the Web API EF Core lessons and assumes you've read them.</p>
 
       <h2>EF Core architecture</h2>
       <p>EF Core sits between your code and the database and is built from pluggable layers:</p>
@@ -51,12 +51,6 @@
         <span class="c-title">Lifetime</span>
         A <code>DbContext</code> is lightweight and <strong>not thread-safe</strong>. Register it as <strong>Scoped</strong> (one per request). Never share a single context across concurrent requests or hold it as a singleton.
       </div>
-
-      <h2>DbSet&lt;T&gt;</h2>
-      <p>Each <code>DbSet&lt;T&gt;</code> is a queryable collection mapped to a table. It's your entry point for queries and for adding/removing entities:</p>
-      <pre><code class="language-csharp">var active = await context.Students.Where(s =&gt; s.IsActive).ToListAsync();
-context.Students.Add(newStudent);
-context.Students.Remove(student);</code></pre>
 
       <h2>Entities &amp; entity types</h2>
       <p>An <strong>entity</strong> is a POCO class mapped to a table; each instance maps to a row. EF classifies members as:</p>

@@ -49,22 +49,14 @@ var exists = await context.Students.AnyAsync(s =&gt; s.Name == "Ana");</code></p
       </div>
 
       <h2>Change tracking</h2>
-      <p>The change tracker records each entity's state. <code>SaveChanges</code> inspects states to produce SQL.</p>
-      <pre><code class="language-csharp">var s = await context.Students.FindAsync(1);   // Unchanged
-s!.Name = "New";                                // Modified (detected)
-
-context.Entry(s).State;                         // EntityState.Modified
-context.ChangeTracker.Entries();                // inspect all tracked entities
-
-context.Entry(s).Property(x =&gt; x.Name).OriginalValue;   // "old" value
-context.Entry(s).Reload();                      // refresh from DB</code></pre>
-
-      <h3>DbEntityEntry / EntityEntry</h3>
-      <p><code>context.Entry(entity)</code> gives fine-grained access to state, original/current values, and navigation loading:</p>
+      <p>Entity states (Added, Modified, …) are covered in <a href="ef-core-states-relationships.html">Entity States &amp; Relationships</a>. <code>context.Entry(entity)</code> gives finer control:</p>
       <pre><code class="language-csharp">var entry = context.Entry(student);
+entry.State;                                    // e.g. EntityState.Modified
+entry.Property(x =&gt; x.Name).OriginalValue;      // value as loaded
 entry.State = EntityState.Modified;             // force update (disconnected)
-await entry.Reference(s =&gt; s.Grade).LoadAsync();    // explicit load reference
-await entry.Collection(s =&gt; s.Enrollments).LoadAsync(); // explicit load collection</code></pre>
+await entry.ReloadAsync();                      // refresh from DB
+
+context.ChangeTracker.Entries();                // inspect all tracked entities</code></pre>
 
       <h2>No-tracking queries</h2>
       <p>For read-only results, disable tracking to save memory and CPU:</p>
@@ -73,14 +65,7 @@ await entry.Collection(s =&gt; s.Enrollments).LoadAsync(); // explicit load coll
 // make it the default for a context:
 context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;</code></pre>
 
-      <h2>Loading related data</h2>
-      <pre><code class="language-csharp">// eager
-var withGrade = await context.Students.Include(s =&gt; s.Grade).ToListAsync();
-// nested
-var full = await context.Students
-    .Include(s =&gt; s.Enrollments).ThenInclude(e =&gt; e.Course)
-    .ToListAsync();</code></pre>
-      <p>See the Web API <a href="ef-core-loading.html">Loading</a> lesson for lazy/eager/explicit trade-offs and the N+1 trap.</p>
+      <p>For loading related data (eager, explicit, lazy) and the N+1 trap, see <a href="ef-core-loading.html">Lazy, Eager &amp; Explicit Loading</a>.</p>
     </div>
   </main>
 

@@ -69,12 +69,8 @@ dotnet ef migrations script --idempotent --output migrate.sql</code></pre>
         <code>EnsureCreated()</code> and migrations don't play together. Pick migrations for anything that evolves; reserve <code>EnsureCreated</code> for throwaway test databases.
       </div>
 
-      <h2>Cascade delete</h2>
-      <pre><code class="language-csharp">modelBuilder.Entity&lt;Grade&gt;()
-    .HasMany(g =&gt; g.Students)
-    .WithOne(s =&gt; s.Grade)
-    .OnDelete(DeleteBehavior.Cascade);   // or Restrict / SetNull / NoAction</code></pre>
-      <p>Required relationships default to <strong>Cascade</strong>; optional ones to <strong>SetNull/ClientSetNull</strong>. Set <code>Restrict</code> to block deletes while children exist.</p>
+      <h2>Cascade delete defaults</h2>
+      <p>Required relationships default to <strong>Cascade</strong>; optional ones to <strong>ClientSetNull</strong>. Override with <code>OnDelete(...)</code> — see <a href="ef-core-states-relationships.html">Entity States &amp; Relationships</a>.</p>
     </div>
   </main>
 

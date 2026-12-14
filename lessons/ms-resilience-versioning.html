@@ -70,19 +70,7 @@ await pipeline.ExecuteAsync(async ct =&gt; await DoWorkAsync(ct));</code></pre>
       </div>
 
       <h2>API versioning in microservices</h2>
-      <p>Services evolve independently, so versioning is essential to avoid breaking consumers. The approach is identical to the Web API <a href="api-versioning.html">API Versioning</a> lesson — URL path versioning is the common default:</p>
-      <pre><code class="language-csharp">builder.Services.AddApiVersioning(o =&gt;
-{
-    o.DefaultApiVersion = new ApiVersion(1, 0);
-    o.AssumeDefaultVersionWhenUnspecified = true;
-    o.ReportApiVersions = true;
-    o.ApiVersionReader = new UrlSegmentApiVersionReader();
-}).AddApiExplorer(o =&gt; { o.GroupNameFormat = "'v'VVV"; o.SubstituteApiVersionInUrl = true; });
-
-[ApiVersion(1.0)]
-[ApiVersion(2.0)]
-[Route("api/v{version:apiVersion}/products")]
-public class ProductsController : ControllerBase { }</code></pre>
+      <p>Services evolve independently, so versioning is essential to avoid breaking consumers. Setup is identical to the Web API <a href="api-versioning.html">API Versioning</a> lesson — URL path versioning (<code>api/v{version:apiVersion}/...</code>) is the common default.</p>
 
       <div class="callout tip">
         <span class="c-title">Contract discipline</span>

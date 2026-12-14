@@ -29,9 +29,7 @@
         <li><strong>Built-in Dependency Injection</strong> — first-class DI, no third-party container required.</li>
         <li><strong>Unified configuration</strong> — <code>appsettings.json</code>, environment variables, and secret stores replace <code>Web.config</code>.</li>
         <li><strong>Middleware pipeline</strong> — composable request/response components replace HTTP Handlers &amp; Modules.</li>
-        <li><strong>Cross-platform hosting</strong> — runs behind IIS, Nginx, Apache, or Docker with no code changes.</li>
         <li><strong>Top-tier performance</strong> — consistently among the fastest web frameworks in industry benchmarks.</li>
-        <li><strong>Open source</strong> — developed in the open on GitHub with a huge community.</li>
       </ul>
 
       <h3>Legacy features that are gone</h3>
@@ -68,7 +66,7 @@
       </ul>
       <div class="callout tip">
         <span class="c-title">Which version should I use?</span>
-        This hub targets <strong>.NET 10 (LTS)</strong> as the stable baseline. Everything shown also works on <strong>.NET 11</strong>; where an API differs, it is called out. Both are equally high quality — the only difference is how long each is supported.
+        This hub targets <strong>.NET 10 (LTS)</strong> as the stable baseline. Everything shown also works on <strong>.NET 11</strong>; where an API differs, it is called out.
       </div>
 
       <h2>ASP.NET Core application models</h2>
@@ -106,16 +104,6 @@
 
       <h3>4. Execution under the runtime</h3>
       <p>The runtime — <strong>CoreCLR</strong> on modern .NET (vs the Windows-only <strong>CLR</strong> on .NET Framework) — manages garbage collection, type safety, exception handling, and security as your code runs.</p>
-
-      <table>
-        <thead><tr><th>Component</th><th>.NET Framework</th><th>Modern .NET</th></tr></thead>
-        <tbody>
-          <tr><td>Runtime</td><td>CLR (Windows)</td><td>CoreCLR (cross-platform)</td></tr>
-          <tr><td>Libraries</td><td>FCL/BCL (monolithic)</td><td>Modular, NuGet-based</td></tr>
-          <tr><td>JIT</td><td>Legacy JIT</td><td>RyuJIT (+ Native AOT)</td></tr>
-          <tr><td>Compiler</td><td>CSC</td><td>Roslyn</td></tr>
-        </tbody>
-      </table>
 
       <h2>Key takeaways</h2>
       <ul>

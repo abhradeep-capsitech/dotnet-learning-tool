@@ -76,13 +76,6 @@ public ActionResult&lt;Product&gt; Create(ProductDto dto)
         </tbody>
       </table>
 
-      <h2>Configure allowed methods globally</h2>
-      <p>Restrict verbs across the app with CORS, or return 405 for unsupported verbs. A quick global filter example:</p>
-      <pre><code class="language-csharp">builder.Services.AddControllers(options =&gt;
-{
-    // example: reject TRACE/CONNECT etc. via a custom convention or middleware
-});</code></pre>
-
       <h2>Returning consistent errors (ProblemDetails)</h2>
       <p>With <code>[ApiController]</code>, errors use RFC 9457 <code>ProblemDetails</code>. Produce one explicitly with <code>Problem()</code>:</p>
       <pre><code class="language-csharp">return Problem(

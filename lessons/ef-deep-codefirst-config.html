@@ -14,7 +14,7 @@
       <div class="lesson-meta"><span class="net-badge">EF Core 10</span> Every common attribute, plus Fluent relationship mapping.</div>
 
       <h2>Code-First conventions (recap)</h2>
-      <p>EF infers PKs (<code>Id</code>/<code>&lt;Type&gt;Id</code>), FKs, table names (from <code>DbSet</code>), and nullability from the type. Annotations and the Fluent API override these.</p>
+      <p>EF infers PKs (<code>Id</code>/<code>&lt;Type&gt;Id</code>), FKs, table names (from <code>DbSet</code>), and nullability from the type. Annotations and the Fluent API override these — the basics of each layer are in <a href="ef-core-configuration.html">Conventions, Data Annotations &amp; Fluent API</a>.</p>
 
       <h2>Data annotation attributes — the full set</h2>
       <table>
@@ -57,18 +57,6 @@ public class Student
     [ForeignKey(nameof(GradeId))] public Grade Grade { get; set; } = null!;
 }</code></pre>
 
-      <h2>Fluent API — configuration</h2>
-      <p>The Fluent API (in <code>OnModelCreating</code>) is the most capable and overrides annotations.</p>
-      <pre><code class="language-csharp">modelBuilder.Entity&lt;Student&gt;(e =&gt;
-{
-    e.ToTable("Students");
-    e.HasKey(s =&gt; s.Id);
-    e.Property(s =&gt; s.Name).IsRequired().HasMaxLength(100);
-    e.Property(s =&gt; s.Email).HasColumnType("varchar(150)");
-    e.HasIndex(s =&gt; s.Email).IsUnique();
-    e.Property(s =&gt; s.RowVersion).IsRowVersion();
-});</code></pre>
-
       <h2>Relationships with the Fluent API</h2>
 
       <h3>One-to-One</h3>
@@ -92,10 +80,6 @@ public class Student
         j =&gt; j.HasOne(e =&gt; e.Course).WithMany().HasForeignKey(e =&gt; e.CourseId),
         j =&gt; j.HasOne(e =&gt; e.Student).WithMany().HasForeignKey(e =&gt; e.StudentId));</code></pre>
 
-      <div class="callout tip">
-        <span class="c-title">Keep configuration organized</span>
-        Move each entity's Fluent config into an <code>IEntityTypeConfiguration&lt;T&gt;</code> class and call <code>modelBuilder.ApplyConfigurationsFromAssembly(...)</code>. Many teams go Fluent-only to keep entities free of persistence attributes.
-      </div>
     </div>
   </main>
 

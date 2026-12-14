@@ -10,19 +10,10 @@
 <body data-slug="ef-deep-advanced">
   <main class="main">
     <div class="content">
-      <h1>Stored Procedures, Views, Transactions &amp; Concurrency</h1>
+      <h1>Functions, Views, Concurrency &amp; Disconnected Entities</h1>
       <div class="lesson-meta"><span class="net-badge">EF Core 10</span> The advanced data-access toolkit.</div>
 
-      <h2>Stored procedures</h2>
-      <pre><code class="language-csharp">// returns entities
-var students = await context.Students
-    .FromSqlInterpolated($"EXEC GetStudentsByGrade {gradeId}")
-    .ToListAsync();
-
-// non-query proc (INSERT/UPDATE/DELETE)
-await context.Database.ExecuteSqlInterpolatedAsync(
-    $"EXEC ArchiveStudents {cutoff}");</code></pre>
-      <p>Map a keyless type for results that aren't a full entity (see Views below).</p>
+      <p>Calling stored procedures (<code>FromSql</code> / <code>ExecuteSql</code>) and explicit transactions are covered in <a href="ef-core-advanced.html">Inheritance, Transactions, Stored Procedures &amp; DB-First</a>. This lesson builds on them.</p>
 
       <h2>Stored functions &amp; scalar mapping</h2>
       <p>Map a database function to a C# method so it can be used inside LINQ:</p>
@@ -49,25 +40,6 @@ modelBuilder.Entity&lt;StudentSummary&gt;()
     .ToView("vw_StudentSummary");
 
 var summary = await context.Set&lt;StudentSummary&gt;().ToListAsync();</code></pre>
-
-      <h2>Transactions</h2>
-      <pre><code class="language-csharp">await using var tx = await context.Database.BeginTransactionAsync();
-try
-{
-    context.Students.Add(student);
-    await context.SaveChangesAsync();
-
-    context.Enrollments.Add(enrollment);
-    await context.SaveChangesAsync();
-
-    await tx.CommitAsync();
-}
-catch
-{
-    await tx.RollbackAsync();
-    throw;
-}</code></pre>
-      <p>A single <code>SaveChanges</code> is already atomic. Use explicit transactions to span multiple saves or raw commands. With retrying execution strategies, wrap the whole unit in <code>CreateExecutionStrategy().ExecuteAsync(...)</code>.</p>
 
       <h2>Optimistic concurrency</h2>
       <p>Detect conflicting edits when two users update the same row. Add a concurrency token — usually a <code>rowversion</code>:</p>

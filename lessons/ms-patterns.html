@@ -62,11 +62,7 @@ app.MapGraphQL();   // /graphql with Banana Cake Pop IDE</code></pre>
 { products { id name } }</code></pre>
 
       <h2>Circuit Breaker — fail fast &amp; recover</h2>
-      <p>When a downstream service is failing, a <strong>circuit breaker</strong> stops hammering it: after N failures it "opens" and fails fast, then periodically tries again. .NET 8+ ships <code>Microsoft.Extensions.Http.Resilience</code> (built on Polly).</p>
-      <pre><code class="language-bash">dotnet add package Microsoft.Extensions.Http.Resilience</code></pre>
-      <pre><code class="language-csharp">builder.Services.AddHttpClient&lt;ProductClient&gt;()
-    .AddStandardResilienceHandler();   // retry + circuit breaker + timeout, preconfigured</code></pre>
-      <p>See the next lesson for custom retry/circuit-breaker pipelines with Polly.</p>
+      <p>When a downstream service keeps failing, a <strong>circuit breaker</strong> stops calling it: after N failures it "opens" and fails fast, then periodically probes for recovery. Setup with Polly / <code>AddStandardResilienceHandler()</code> is in the <a href="ms-resilience-versioning.html">next lesson</a>.</p>
 
       <h2>CORS in microservices</h2>
       <p>Usually configured <strong>at the gateway</strong> (one place) rather than per service. The rules are the same as the Web API <a href="cors.html">CORS</a> lesson — whitelist the front-end origins and the methods/headers they use.</p>

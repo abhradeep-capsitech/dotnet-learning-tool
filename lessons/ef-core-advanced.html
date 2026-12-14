@@ -78,21 +78,10 @@ await db.Database.ExecuteSqlInterpolatedAsync(
         Use <code>FromSql</code>/<code>FromSqlInterpolated</code> (interpolated values become parameters). Never concatenate user input into SQL strings — that's SQL injection.
       </div>
 
-      <h3>Bulk operations (EF Core 7+)</h3>
-      <p>Update/delete without loading entities — translated to a single SQL statement:</p>
-      <pre><code class="language-csharp">await db.Products.Where(p =&gt; p.Price &lt; 1)
-    .ExecuteDeleteAsync();
-
-await db.Products.Where(p =&gt; p.CategoryId == 3)
-    .ExecuteUpdateAsync(s =&gt; s.SetProperty(p =&gt; p.Price, p =&gt; p.Price * 1.1m));</code></pre>
+      <p>For set-based <code>ExecuteUpdate</code>/<code>ExecuteDelete</code> (no entity loading), see <a href="ef-deep-performance.html">Async &amp; Bulk Operations</a>.</p>
 
       <h2>Database-First (scaffolding)</h2>
-      <p>Generate entities + <code>DbContext</code> from an existing database:</p>
-      <pre><code class="language-bash">dotnet ef dbcontext scaffold \
-  "Server=.;Database=ShopDb;Trusted_Connection=True;TrustServerCertificate=True" \
-  Microsoft.EntityFrameworkCore.SqlServer \
-  --output-dir Models --context AppDbContext</code></pre>
-      <p>Use this when the schema is owned by a DBA or already exists. Code-First with migrations is preferred for greenfield projects.</p>
+      <p>To generate entities + <code>DbContext</code> from an existing database, use <code>dotnet ef dbcontext scaffold</code> — see <a href="ef-deep-approaches.html">Code-First vs Database-First</a>. Prefer Code-First with migrations for greenfield projects.</p>
     </div>
   </main>
 

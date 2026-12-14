@@ -133,7 +133,7 @@ window.TOC = [
       { slug: "ef-deep-migrations",       title: "Migrations, Seeding & Initialization", done: true },
       { slug: "ef-deep-querying",         title: "Querying, CRUD & Change Tracking", done: true },
       { slug: "ef-deep-performance",      title: "Async & Bulk Operations", done: true },
-      { slug: "ef-deep-advanced",         title: "Stored Procedures, Views, Transactions & Concurrency", done: true },
+      { slug: "ef-deep-advanced",         title: "Functions, Views, Concurrency & Disconnected Entities", done: true },
     ],
   },
   {
